@@ -1,0 +1,1116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K-Attendance System</title>
+<meta name="theme-color" content="#0d1720">
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+/* K-Attendance System - face recognition time keeping. Charcoal bar + steel-blue chevron. */
+:root {
+  --bg: #0a1118; --bg2: #0f1b25; --panel: #13212d; --panel2: #182a38; --line: #24394a;
+  --steel: #22587a; --steel2: #31637c; --steel3: #4b8fb3; --ice: #8fd3f0; --deep: #062f43;
+  --char: #2b2d31; --char2: #585858; --ink: #e6f1f7; --muted: #8aa3b4; --ok: #3ee06a; --bad: #ff4b3e; --warn: #ffd23d;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: var(--ink);
+  background: radial-gradient(1200px 700px at 80% -10%, rgba(75,143,179,.18), transparent 60%), radial-gradient(900px 600px at -10% 110%, rgba(34,88,122,.25), transparent 60%), linear-gradient(160deg, #0d1720, #060b10); background-attachment: fixed; }
+body::before { content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .35;
+  background-image: linear-gradient(rgba(143,211,240,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(143,211,240,.06) 1px, transparent 1px); background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at center, #000 30%, transparent 80%); }
+[hidden] { display: none !important; }
+button, input, select, textarea { font: inherit; color: inherit; }
+h1, h2, h3 { margin: 0; letter-spacing: .04em; }
+
+/* ---------- animated K logo */
+.logo { width: 150px; margin: 0 auto; perspective: 700px; }
+.logo svg { width: 100%; height: auto; overflow: visible; animation: float 6s ease-in-out infinite; filter: drop-shadow(0 18px 30px rgba(0,0,0,.55)) drop-shadow(0 0 22px rgba(75,143,179,.35)); }
+.logo .bar { animation: barIn 1.1s cubic-bezier(.2,.9,.2,1) both; }
+.logo .up { animation: upIn 1s .35s cubic-bezier(.2,.9,.2,1) both; }
+.logo .low { animation: lowIn 1s .55s cubic-bezier(.2,.9,.2,1) both; }
+.logo .word { animation: wordIn .9s .9s ease both; }
+.logo .sweep { animation: sweep 3.8s 1.6s ease-in-out infinite; }
+@keyframes float { 0%, 100% { transform: rotateY(-8deg) translateY(0); } 50% { transform: rotateY(8deg) translateY(-6px); } }
+@keyframes barIn { from { transform: translateY(-80px); opacity: 0; } }
+@keyframes upIn { from { transform: translate(90px, -40px); opacity: 0; } }
+@keyframes lowIn { from { transform: translate(90px, 50px); opacity: 0; } }
+@keyframes wordIn { from { opacity: 0; letter-spacing: 30px; } }
+@keyframes sweep { 0% { transform: translateX(-260px) skewX(-20deg); } 60%, 100% { transform: translateX(300px) skewX(-20deg); } }
+.logo.sm { width: 46px; } .logo.sm .word { display: none; }
+
+/* ---------- screens */
+.screen { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
+.card { width: min(440px, 100%); background: linear-gradient(180deg, rgba(24,42,56,.92), rgba(13,24,33,.95)); border: 1px solid var(--line); border-radius: 22px; padding: 30px 28px;
+  box-shadow: 0 30px 70px rgba(0,0,0,.55), inset 0 1px 0 rgba(143,211,240,.15), 0 0 0 1px rgba(0,0,0,.3); backdrop-filter: blur(8px); text-align: center; }
+.title { font-size: 22px; letter-spacing: .35em; color: var(--ice); margin-top: 14px; text-shadow: 0 0 18px rgba(143,211,240,.45); }
+.sub { color: var(--muted); font-size: 12px; letter-spacing: .3em; margin: 4px 0 22px; }
+.field { display: grid; gap: 6px; text-align: left; margin-bottom: 14px; }
+.field label { font-size: 12px; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; }
+input, select, textarea { background: #0b1620; border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; outline: none; transition: border-color .15s, box-shadow .15s; min-width: 0; }
+input:focus, select:focus, textarea:focus { border-color: var(--steel3); box-shadow: 0 0 0 3px rgba(75,143,179,.25); }
+.btn { border: 0; border-radius: 12px; padding: 11px 18px; font-weight: 700; letter-spacing: .06em; cursor: pointer; color: #fff;
+  background: linear-gradient(180deg, #3f86ad, var(--steel) 55%, #163f59); box-shadow: 0 4px 0 #0b2a3d, 0 10px 24px rgba(34,88,122,.45), inset 0 1px 0 rgba(255,255,255,.3); transition: transform .08s, box-shadow .08s, filter .15s; }
+.btn:hover { filter: brightness(1.12); } .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #0b2a3d, 0 4px 12px rgba(34,88,122,.4), inset 0 1px 0 rgba(255,255,255,.25); }
+.btn.ghost { background: linear-gradient(180deg, #24313c, #171f27); box-shadow: 0 4px 0 #0a0f14, 0 8px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.08); color: var(--ink); }
+.btn.red { background: linear-gradient(180deg, #e0574d, #a8261d); box-shadow: 0 4px 0 #5a120c, 0 10px 22px rgba(168,38,29,.4), inset 0 1px 0 rgba(255,255,255,.3); }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.btn.wide { width: 100%; }
+.msg { min-height: 22px; font-size: 13px; margin-top: 10px; } .msg.err { color: #ff8a80; } .msg.ok { color: var(--ok); }
+:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }
+
+/* ---------- app shell */
+#app { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+header.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; padding: 10px 18px;
+  background: linear-gradient(180deg, rgba(19,33,45,.96), rgba(10,17,24,.96)); border-bottom: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+header.top h1 { font-size: 15px; letter-spacing: .3em; color: var(--ice); } header.top small { display: block; color: var(--muted); font-size: 11px; letter-spacing: .2em; }
+header.top .sp { flex: 1; } #cloud-btn { padding: 8px 12px; font-size: 12px; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } header.top .clock { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+.wrap { width: min(1180px, 100%); margin: 0 auto; padding: 20px 16px 60px; }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+.tab { border: 1px solid var(--line); background: linear-gradient(180deg, #1a2b38, #111c25); color: var(--muted); border-radius: 14px; padding: 12px 16px; cursor: pointer; font-weight: 600;
+  display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 0 #070c11, inset 0 1px 0 rgba(255,255,255,.06); }
+.tab b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: #0b1620; color: var(--ice); font-size: 12px; }
+.tab.on { color: #fff; border-color: var(--steel3); background: linear-gradient(180deg, #2f6d8f, #183f57); box-shadow: 0 4px 0 #0b2a3d, 0 0 22px rgba(75,143,179,.35), inset 0 1px 0 rgba(255,255,255,.2); }
+.panel { background: linear-gradient(180deg, rgba(24,42,56,.85), rgba(15,27,37,.9)); border: 1px solid var(--line); border-radius: 18px; padding: 20px; margin-bottom: 16px;
+  box-shadow: 0 16px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(143,211,240,.1); }
+.panel h2 { font-size: 14px; letter-spacing: .25em; color: var(--ice); margin-bottom: 4px; text-transform: uppercase; }
+.panel .hint { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; } .row > input, .row > select { flex: 1 1 220px; }
+.list { display: grid; gap: 8px; margin-top: 12px; max-height: 420px; overflow: auto; }
+.emp { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: #0d1923; cursor: pointer; text-align: left; width: 100%; }
+.emp:hover { border-color: var(--steel3); background: #112230; }
+.av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: linear-gradient(145deg, var(--steel3), var(--deep)); flex: none; }
+.emp .nm { font-weight: 700; } .emp .id { color: var(--muted); font-size: 12px; }
+.tagf { margin-left: auto; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 20px; }
+.tagf.yes { background: rgba(62,224,106,.15); color: var(--ok); } .tagf.off { background: rgba(255,75,62,.16); color: var(--bad); margin-left: 6px; } .emp.inactive .nm { opacity: .55; text-decoration: line-through; } .tagf.no { background: rgba(138,163,180,.15); color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; } th { text-align: left; color: var(--ice); font-weight: 600; padding: 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: #13212d; }
+td { padding: 7px 8px; border-bottom: 1px solid rgba(36,57,74,.5); } .tbl { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.drop { border: 2px dashed #36566c; border-radius: 18px; padding: 34px 18px; text-align: center; cursor: pointer; background: rgba(11,22,32,.6); transition: border-color .15s, background .15s; }
+.drop.hot { border-color: var(--ice); background: rgba(75,143,179,.12); } .drop b { display: block; font-size: 18px; color: var(--ice); margin-bottom: 4px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+.stat { background: #0d1923; border: 1px solid var(--line); border-radius: 14px; padding: 12px; } .stat b { display: block; font-size: 24px; color: var(--ice); font-variant-numeric: tabular-nums; } .stat span { color: var(--muted); font-size: 12px; }
+
+/* ---------- 3D status lights */
+/* the metal ring is a box-shadow (a ::after ring with z-index -1 covered the lamp while it pulsed) */
+.light { width: 54px; height: 54px; border-radius: 50%; flex: none; position: relative;
+  background: radial-gradient(circle at 34% 28%, rgba(255,255,255,.35) 0 7%, #2a3138 40%, #0c0f12 100%);
+  box-shadow: 0 0 0 6px #1c2228, 0 0 0 8px #3a4148, inset 0 -5px 9px rgba(0,0,0,.7), 0 8px 16px 6px rgba(0,0,0,.45); }
+.light.green { background: radial-gradient(circle at 34% 28%, #fff 0 8%, #6dff95 22%, var(--ok) 45%, #0b5a22 100%);
+  box-shadow: 0 0 0 6px #1c2228, 0 0 0 8px #3a4148, 0 0 26px 12px rgba(62,224,106,.55), 0 0 70px 18px rgba(62,224,106,.22), inset 0 -6px 10px rgba(0,0,0,.35); }
+.light.red { background: radial-gradient(circle at 34% 28%, #fff 0 8%, #ff8a80 22%, var(--bad) 45%, #6d0d07 100%);
+  box-shadow: 0 0 0 6px #1c2228, 0 0 0 8px #3a4148, 0 0 26px 12px rgba(255,75,62,.55), 0 0 70px 18px rgba(255,75,62,.22), inset 0 -6px 10px rgba(0,0,0,.35); }
+.light.amber { background: radial-gradient(circle at 34% 28%, #fff 0 8%, #ffe58a 22%, var(--warn) 45%, #6d5200 100%);
+  box-shadow: 0 0 0 6px #1c2228, 0 0 0 8px #3a4148, 0 0 26px 12px rgba(255,210,61,.5), inset 0 -6px 10px rgba(0,0,0,.35); }
+.light.big { width: 92px; height: 92px; }
+.lv { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; } .lv span { flex: 1 1 150px; text-align: center; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: #0d1923; color: var(--muted); font-size: 13px; }
+.lv span.on { color: var(--ice); border-color: var(--ice); box-shadow: 0 0 14px rgba(75,143,179,.45); animation: pulse 1.4s ease-in-out infinite; } .lv span.done { color: #6dff95; border-color: #2e8a4a; } .lv span.done::after { content: ' ✓'; }
+.light.pulse { animation: pulse 1.4s ease-in-out infinite; } @keyframes pulse { 50% { filter: brightness(1.25); transform: scale(1.04); } }
+.status { display: flex; gap: 16px; align-items: center; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: #0b1620; margin-top: 14px; }
+.status b { display: block; font-size: 16px; } .status span { color: var(--muted); font-size: 13px; }
+
+/* ---------- camera */
+.cam { position: relative; border-radius: 20px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; border: 1px solid var(--line); box-shadow: 0 20px 50px rgba(0,0,0,.5), 0 0 0 1px rgba(143,211,240,.12) inset; }
+.cam video, .cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.cam .scan { position: absolute; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, transparent, var(--ice), transparent); box-shadow: 0 0 18px var(--ice); animation: scan 2.6s linear infinite; }
+@keyframes scan { 0% { top: 6%; } 50% { top: 92%; } 100% { top: 6%; } }
+.cam .frame { position: absolute; inset: 12%; border: 2px solid rgba(143,211,240,.35); border-radius: 50% / 42%; box-shadow: 0 0 30px rgba(143,211,240,.15) inset; }
+.cam .note { position: absolute; left: 12px; bottom: 12px; right: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(6,11,16,.75); font-size: 13px; color: var(--ice); }
+.kiosk { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; }
+.result { text-align: center; padding: 22px 18px; }
+.result .who { font-size: 22px; font-weight: 800; margin-top: 14px; } .result .eid { color: var(--muted); }
+.result .sched { margin: 14px auto 0; display: inline-block; padding: 10px 18px; border-radius: 14px; background: #0b1620; border: 1px solid var(--line); font-size: 18px; font-variant-numeric: tabular-nums; color: var(--ice); }
+.result .ok { color: var(--ok); font-weight: 800; letter-spacing: .2em; margin-top: 16px; font-size: 18px; text-shadow: 0 0 16px rgba(62,224,106,.5); }
+.result .bad { color: #ff8a80; font-weight: 800; letter-spacing: .15em; margin-top: 16px; }
+.center { display: grid; place-items: center; }
+
+/* ---------- modal + AI chat */
+.modal { position: fixed; inset: 0; z-index: 40; background: rgba(3,7,11,.72); backdrop-filter: blur(4px); display: grid; place-items: center; padding: 16px; }
+.modal .box { width: min(560px, 100%); max-height: 92vh; overflow: auto; background: linear-gradient(180deg, #182a38, #0e1a24); border: 1px solid var(--line); border-radius: 20px; padding: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+.modal h3 { color: var(--ice); letter-spacing: .15em; margin-bottom: 12px; font-size: 15px; text-transform: uppercase; }
+.modal .foot { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
+.ai-fab { position: fixed; right: 20px; bottom: 20px; z-index: 30; border-radius: 30px; padding: 12px 18px; }
+.ai { position: fixed; right: 20px; bottom: 84px; z-index: 31; width: min(400px, calc(100vw - 32px)); height: min(540px, 70vh); display: grid; grid-template-rows: auto 1fr auto; background: linear-gradient(180deg, #182a38, #0b1620); border: 1px solid var(--steel3); border-radius: 20px; box-shadow: 0 30px 70px rgba(0,0,0,.6), 0 0 30px rgba(75,143,179,.25); overflow: hidden; }
+.ai header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.ai header b { color: var(--ice); letter-spacing: .15em; } .ai header .sp { flex: 1; }
+.ai .log { padding: 12px; overflow: auto; display: grid; gap: 8px; align-content: start; }
+.bub { max-width: 88%; padding: 9px 12px; border-radius: 14px; font-size: 14px; white-space: pre-wrap; } .bub.me { justify-self: end; background: var(--steel); } .bub.bot { background: #0f2230; border: 1px solid var(--line); }
+.ai form { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line); } .ai form input { flex: 1; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 12px 8px; } .chip { font-size: 12px; border: 1px solid var(--line); background: #0b1620; border-radius: 20px; padding: 4px 10px; cursor: pointer; color: var(--muted); }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #0f2230; border: 1px solid var(--steel3); padding: 10px 18px; border-radius: 12px; z-index: 50; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.sim { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 14px; }
+@media (max-width: 860px) { .kiosk { grid-template-columns: 1fr; } header.top .clock { display: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<!-- SVG logo, reused everywhere -->
+<template id="logo-tpl">
+  <svg viewBox="70 -10 230 370" role="img" aria-label="K-Attendance logo">
+    <defs>
+      <linearGradient id="gBar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a6a6a"/><stop offset=".45" stop-color="#3b3b3b"/><stop offset="1" stop-color="#474747"/></linearGradient>
+      <linearGradient id="gUp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#062f43"/><stop offset="1" stop-color="#2a5a73"/></linearGradient>
+      <linearGradient id="gLow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e3b4e"/><stop offset=".6" stop-color="#31637c"/><stop offset="1" stop-color="#4b8fb3"/></linearGradient>
+      <linearGradient id="gWord" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b8fb3"/><stop offset="1" stop-color="#22587a"/></linearGradient>
+      <linearGradient id="gSweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <clipPath id="cK"><polygon points="87,62 156,2 156,300 100,312 87,312"/><polygon points="152,148 272,148 162,246 107,197"/><polygon points="107,197 162,246 262,342 150,342"/></clipPath>
+    </defs>
+    <polygon class="bar" points="87,62 156,2 156,300 100,312 87,312" fill="url(#gBar)"/>
+    <polygon class="up" points="152,148 272,148 162,246 107,197" fill="url(#gUp)"/>
+    <polygon class="low" points="107,197 162,246 262,342 150,342" fill="url(#gLow)"/>
+    <g clip-path="url(#cK)"><rect class="sweep" x="40" y="-20" width="70" height="400" fill="url(#gSweep)"/></g>
+  </svg>
+</template>
+
+<!-- 1. system password -->
+<section class="screen" id="s-gate">
+  <div class="card">
+    <div class="logo" data-logo></div>
+    <div class="title">K-ATTENDANCE</div><div class="sub">SYSTEM</div>
+    <form id="gate-form">
+      <div class="field"><label for="gate-pw">System password</label><input id="gate-pw" type="password" autocomplete="current-password" autofocus></div>
+      <button class="btn wide">ENTER</button><div class="msg err" id="gate-msg"></div>
+    </form>
+  </div>
+</section>
+
+<!-- 2. role login -->
+<section class="screen" id="s-login" hidden>
+  <div class="card">
+    <div class="logo" data-logo></div>
+    <div class="title">K-ATTENDANCE</div><div class="sub">FACE RECOGNITION · TIME KEEPING</div>
+    <form id="login-form">
+      <div class="field"><label for="role">Log in as</label><select id="role"><option value="admin">1 - Admin</option><option value="emp">2 - Employees</option></select></div>
+      <div class="field"><label for="role-pw">Password</label><input id="role-pw" type="password" inputmode="numeric" autocomplete="off"></div>
+      <button class="btn wide">LOG IN</button><div class="msg err" id="login-msg"></div>
+    </form>
+  </div>
+</section>
+
+<!-- 3. app -->
+<div id="app" hidden>
+  <header class="top"><div class="logo sm" data-logo></div><div><h1>K-ATTENDANCE</h1><small id="mode-label">ADMIN</small></div><span class="sp"></span>
+    <button class="btn ghost" id="cloud-btn" title="Google Sheet sync" hidden>☁ Connect Google</button>
+    <span class="clock" id="clock"></span><button class="btn ghost" id="logout">Log out</button></header>
+  <div class="wrap">
+    <!-- ADMIN -->
+    <div id="admin" hidden>
+      <nav class="tabs" role="tablist">
+        <button class="tab on" data-tab="reg"><b>1</b>Register</button><button class="tab" data-tab="del"><b>2</b>Edit / Activate</button>
+        <button class="tab" data-tab="sched"><b>3</b>Schedule Drop Box</button><button class="tab" data-tab="tk"><b>4</b>Time Keeping Generator</button>
+        <button class="tab" data-tab="log"><b>5</b>Time Logs</button>
+      </nav>
+      <section class="pane" id="p-reg">
+        <div class="panel"><h2>Facial registration</h2><p class="hint">Search the employee by name or ID, select, confirm, then look at the camera. New hires or changes: click <b>Import payroll register</b> and pick the payroll register Excel (employee number, name and position are read - no pay figures).</p>
+          <div class="row"><input id="reg-q" placeholder="Search name or employee ID…" autocomplete="off"><button class="btn ghost" id="add-emp">+ New employee</button><button class="btn" id="pr-btn">Import payroll register</button><input type="file" id="pr-file" accept=".xlsx,.xls,.xlsm" hidden></div>
+          <div class="list" id="reg-list"></div></div>
+        <div id="reg-status"></div>
+      </section>
+      <section class="pane" id="p-del" hidden>
+        <div class="panel"><h2>Edit / activate employee</h2><p class="hint">Search and click an employee to edit the ID or name, delete the facial data, or deactivate / activate the employee (inactive = no system access, records kept). Every change needs the edit password.</p>
+          <input id="del-q" placeholder="Search name or employee ID…" autocomplete="off" style="width:100%"><div class="list" id="del-list"></div></div>
+        <div id="del-status"></div>
+      </section>
+      <section class="pane" id="p-sched" hidden>
+        <div class="panel"><h2>Schedule drop box</h2><p class="hint">Drop any Excel schedule. Employee IDs, dates and shift times are found automatically. Schedules show on the face-scan screen and next to the time logs in the time keeping file.</p>
+          <div class="drop" id="sched-drop" tabindex="0" role="button"><b>Drop Excel schedule here</b><span style="color:var(--muted)">.xlsx / .xls / .csv · or click to choose</span><input type="file" id="sched-file" accept=".xlsx,.xls,.xlsm,.csv" hidden></div>
+          <div class="row" style="margin-top:12px"><button class="btn ghost" id="sched-tpl">Download sample template</button><button class="btn ghost" id="sched-clear">Clear all schedules</button></div>
+          <div id="sched-status"></div>
+          <div class="stats" id="sched-stats"></div><div class="tbl" id="sched-table"></div></div>
+      </section>
+      <section class="pane" id="p-tk" hidden>
+        <div class="panel"><h2>Time keeping generator</h2><p class="hint">Pick the payroll cut-off, then Generate. Tab 1 = Schedule & Time Logs on one page (each row: the day's schedule next to first in / last out, night shift rule), tab 2 = Summary (absenteeism and tardiness).</p>
+          <div class="row"><select id="tk-period"></select><label style="display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px">Grace (min) <input id="tk-grace" type="number" min="0" max="60" value="0" style="width:80px"></label>
+            <button class="btn" id="tk-go">Generate</button></div>
+          <div id="tk-status"></div><div class="stats" id="tk-stats"></div></div>
+      </section>
+      <section class="pane" id="p-log" hidden>
+        <div class="panel"><h2>Generate time logs</h2><p class="hint">Downloads the time logs in the <b>Manual Time Logs</b> format : one row per employee, and per day Schedule, Legend, Time In, Time Out. Legend: Worked = has a time in · AB = scheduled, no scan · blank on rest days (Schedule shows Rest Day). Pick the period (25th – 24th), then Generate.</p>
+          <div class="row"><select id="tlg-period"></select><button class="btn" id="tlg-go">Generate time logs</button></div>
+          <div id="tlg-status"></div></div>
+        <div class="panel" style="margin-top:18px"><h2>Time logs</h2><p class="hint">First in / last out per shift, built from all face scans with the night shift rule.</p>
+          <div class="row"><input id="log-q" placeholder="Filter by name or ID…"><button class="btn ghost red" id="log-clear">Clear all scans</button></div>
+          <div class="tbl" id="log-table" style="margin-top:12px;max-height:520px"></div></div>
+      </section>
+    </div>
+    <!-- EMPLOYEES: face scan kiosk -->
+    <div id="kiosk" hidden>
+      <div class="kiosk">
+        <div><div class="cam" id="k-cam"><video id="k-video" autoplay muted playsinline></video><canvas id="k-canvas"></canvas><div class="frame"></div><div class="scan"></div><div class="note" id="k-note">Starting camera…</div></div></div>
+        <div class="panel result" id="k-result" aria-live="polite"><div class="center"><div class="light big"></div></div><div class="who">Look at the camera</div><div class="eid">Face scan time in / time out</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+<button class="btn ai-fab" id="ai-open" hidden>✦ Ask AI</button>
+<div class="ai" id="ai" hidden><header><div class="logo sm" data-logo style="width:30px"></div><b>ASK AI</b><span class="sp"></span><button class="btn ghost" id="ai-close" style="padding:6px 10px">✕</button></header>
+  <div class="log" id="ai-log"></div>
+  <div><div class="chips" id="ai-chips"></div><form id="ai-form"><input id="ai-in" placeholder="Describe the problem…" autocomplete="off"><button class="btn">Send</button></form></div></div>
+
+<script>
+'use strict';
+/* =========================================================== basics */
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const p2 = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+const hm = d => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const nice = d => `${MON[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+const fnv = s => { let h = 0x811c9dc5; for (const c of s) { h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
+function toast(t, ms = 2600) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), ms); }
+// each logo copy gets its own gradient ids: fills defined inside a hidden screen do not render elsewhere
+$$('[data-logo]').forEach((el, n) => {
+  el.innerHTML = $('#logo-tpl').innerHTML.replace(/id="(g\w+|cK)"/g, `id="$1${n}"`).replace(/url\(#(g\w+|cK)\)/g, `url(#$1${n})`);
+});
+
+/* storage: this device first, then the private Google Sheet (see "cloud" below) */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('katt_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v, fromCloud) { try { localStorage.setItem('katt_' + k, JSON.stringify(v)); } catch (e) { toast('Could not save: ' + e.message); return false; }
+    if (!fromCloud && CLOUD_KEYS.includes(k)) cloudQueue(k); return true; },
+};
+const CLOUD_KEYS = ['emps', 'sched', 'faces', 'punches'];
+let emps = store.get('emps', []);
+let faces = store.get('faces', {});            // id -> [descriptor arrays]
+let sched = store.get('sched', {});            // id -> { 'yyyy-mm-dd': { start: 'HH:MM', end: 'HH:MM' } | { off: true } }
+let punches = store.get('punches', []);        // [{ id, t: epoch ms, src, uid }]
+const empById = id => emps.find(e => e.id.toUpperCase() === String(id).toUpperCase());
+const initials = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+
+
+/* =========================================================== payroll register import (employee list) */
+$('#pr-btn').onclick = () => $('#pr-file').click();
+$('#pr-file').onchange = async ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) importPayroll(f); };
+async function importPayroll(file) {
+  const st = $('#reg-status');
+  try {
+    const wb = XLSX.read(await file.arrayBuffer());
+    const found = new Map();
+    for (const sn of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false, defval: '' });
+      const hi = rows.findIndex((r, i) => i < 20 && r.some(c => /employee\s*(number|no|id|#)/i.test(String(c))));
+      if (hi < 0) continue;
+      const H = rows[hi].map(c => String(c).replace(/\s+/g, ' ').trim().toUpperCase());
+      const cId = H.findIndex(h => /EMPLOYEE (NUMBER|NO|ID|#)/.test(h)), cName = H.findIndex(h => /NAME/.test(h)), cPos = H.findIndex(h => /POSITION/.test(h));
+      let pos = '';
+      for (const r of rows.slice(hi + 1)) {
+        const id = String(r[cId] || '').replace(/\s+/g, '').toUpperCase(), nm = String(r[cName] || '').replace(/\s+/g, ' ').trim();
+        if (/^[A-Z]{0,5}-?\d{2,}$/.test(id) && /[A-Z]/i.test(nm)) { if (!found.has(id)) found.set(id, { id, name: nm, position: pos }); continue; }
+        const p = cPos >= 0 ? String(r[cPos] || '').replace(/\s+/g, ' ').trim() : '';
+        if (p && !id && !/^\d+$/.test(p) && !/^POSITION$/i.test(p) && !/TOTAL/i.test(p)) pos = p;
+      }
+    }
+    if (!found.size) throw new Error('No employees found. The sheet needs an EMPLOYEE NUMBER column and a NAME column.');
+    let added = 0, updated = 0;
+    for (const x of found.values()) { const e = empById(x.id);
+      if (!e) { emps.push({ id: x.id, name: x.name, position: x.position }); added++; }
+      else if (e.name !== x.name || (x.position && e.position !== x.position)) { e.name = x.name; if (x.position) e.position = x.position; updated++; } }
+    const missing = emps.filter(e => !found.has(e.id.toUpperCase()) && isActive(e)).length;
+    store.set('emps', emps); renderReg();
+    st.innerHTML = statusHtml('green', `Payroll register imported - ${file.name}`, `${found.size} employees read · ${added} added · ${updated} updated${missing ? ` · ${missing} active employee(s) not in this register (deactivate them in tab 2 if they left)` : ''}.`);
+  } catch (e) { st.innerHTML = statusHtml('red', `Could not read ${file.name}`, /password|encrypt|CFB|ECMA-376/i.test(e.message) ? 'The file is password-protected - remove the password in Excel first.' : e.message); }
+}
+
+/* =========================================================== cloud: private Google Sheet in the signed-in Google Drive
+   Tabs: Employees, Schedules, Faces, Scans. This device keeps a copy, so face scan works offline; scans made offline
+   upload when Google is connected again. Only files created by this app are visible to it (drive.file scope). */
+const CLIENT_ID = '747046879263-64eg8pft9q16doupmm7nikf31a4p0c2b.apps.googleusercontent.com';   // public web client id (not a secret)
+const SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email';
+const SHEET_NAME = 'K-Attendance Data';
+const TABS = { emps: ['Employees', ['EMPLOYEE ID', 'NAME', 'POSITION', 'ACTIVE']], sched: ['Schedules', ['EMPLOYEE ID', 'DATE', 'START', 'END', 'REST DAY']],
+  faces: ['Faces', ['EMPLOYEE ID', 'FACE SAMPLES', 'UPDATED']], punches: ['Scans', ['SCAN ID', 'EMPLOYEE ID', 'DATE', 'TIME', 'EPOCH', 'SOURCE', 'DEVICE']] };
+const DEVICE = localStorage.getItem('katt_device') || (() => { const d = 'D' + Math.random().toString(36).slice(2, 8).toUpperCase(); localStorage.setItem('katt_device', d); return d; })();
+punches.forEach(p => { if (!p.uid) p.uid = `${DEVICE}-${p.t}-${p.id}`; });
+const cloud = { tok: null, exp: 0, email: '', sheet: localStorage.getItem('katt_sheet') || '', dirty: new Set(), timer: null, busy: false, last: 0, err: '', client: null,
+  sent: new Map(Object.entries(store.get('sent', {}))) };       // scan uid -> employee id, as stored in the Sheet
+try { const s = JSON.parse(localStorage.getItem('katt_tok') || 'null'); if (s && s.exp > Date.now() + 60e3) Object.assign(cloud, { tok: s.t, exp: s.exp, email: s.email || '' }); } catch (e) {}
+const cloudOn = () => !!cloud.tok && cloud.exp > Date.now();
+function cloudState() { return !cloudOn() ? 'not connected' : cloud.err ? 'error - ' + cloud.err : cloud.dirty.size || cloud.busy ? 'saving…' : cloud.last ? 'saved ' + hm(new Date(cloud.last)) : 'connected'; }
+function cloudUi() {
+  const b = $('#cloud-btn'); if (!b) return;
+  const pend = punches.filter(p => !cloud.sent.has(p.uid)).length;
+  b.textContent = !cloudOn() ? `☁ Connect Google${pend ? ` (${pend} scan${pend > 1 ? 's' : ''} waiting)` : ''}` : cloud.err ? '☁ Sync problem - tap' : `☁ ${cloud.dirty.size || cloud.busy ? 'Saving…' : 'Synced'}${cloud.email ? ' · ' + cloud.email : ''}`;
+  b.style.color = !cloudOn() || cloud.err ? 'var(--warn)' : 'var(--ok)'; b.title = 'Google Sheet: ' + cloudState();
+}
+$('#cloud-btn').onclick = () => { if (cloudOn() && !cloud.err) { cloudPull(true).then(() => toast('Synced with Google Sheet')); return; } cloudSignIn(); };
+function cloudSignIn() {
+  if (!window.google || !google.accounts) { toast('Google sign-in is still loading - try again in a moment.'); return; }
+  if (!cloud.client) cloud.client = google.accounts.oauth2.initTokenClient({ client_id: CLIENT_ID, scope: SCOPES,
+    callback: async r => {
+      if (r.error) { toast('Google sign-in cancelled.'); return; }
+      cloud.tok = r.access_token; cloud.exp = Date.now() + (r.expires_in - 60) * 1000; cloud.err = '';
+      try { cloud.email = (await (await gfetch('https://www.googleapis.com/oauth2/v3/userinfo')).json()).email || ''; } catch (e) {}
+      localStorage.setItem('katt_tok', JSON.stringify({ t: cloud.tok, exp: cloud.exp, email: cloud.email }));
+      await cloudStart(); },
+    error_callback: e => toast(e && e.type === 'popup_failed_to_open' ? 'The Google window was blocked - allow pop-ups for this site.' : 'Google sign-in closed.') });
+  cloud.client.requestAccessToken({ prompt: cloud.email ? '' : 'select_account', login_hint: cloud.email || undefined });
+}
+async function gfetch(url, opts = {}) {
+  const r = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + cloud.tok, ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) } });
+  if (r.status === 401) { cloud.tok = null; localStorage.removeItem('katt_tok'); cloudUi(); throw new Error('Google sign-in expired - tap ☁ to connect again.'); }
+  if (!r.ok) { let m = r.status + ''; try { m = (await r.json()).error.message; } catch (e) {} throw new Error(m); }
+  return r;
+}
+const SAPI = 'https://sheets.googleapis.com/v4/spreadsheets/';
+const rng = (k, a = 'A1') => encodeURIComponent(`'${TABS[k][0]}'!${a}`);
+async function cloudSheet() {          // find the app's sheet in this Google account, or create it
+  if (cloud.sheet) { try { await gfetch(SAPI + cloud.sheet + '?fields=spreadsheetId'); return cloud.sheet; } catch (e) { if (!/not found|404|permission/i.test(e.message)) throw e; cloud.sheet = ''; } }
+  const q = encodeURIComponent(`name='${SHEET_NAME}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`);
+  const f = ((await (await gfetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,createdTime)&orderBy=createdTime`)).json()).files || [])[0];
+  if (f) cloud.sheet = f.id;
+  else { const body = { properties: { title: SHEET_NAME }, sheets: Object.values(TABS).map(([title], i) => ({ properties: { title, index: i, gridProperties: { frozenRowCount: 1 } } })) };
+    cloud.sheet = (await (await gfetch(SAPI, { method: 'POST', body: JSON.stringify(body) })).json()).spreadsheetId;
+    await gfetch(`${SAPI}${cloud.sheet}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: Object.keys(TABS).map(k => ({ range: `'${TABS[k][0]}'!A1`, values: [TABS[k][1]] })) }) });
+    toast(`Created the Google Sheet "${SHEET_NAME}"`); }
+  localStorage.setItem('katt_sheet', cloud.sheet); return cloud.sheet;
+}
+const rowsOf = { emps: () => emps.map(e => [e.id, e.name, e.position || '', isActive(e) ? 'YES' : 'NO']),
+  sched: () => Object.entries(sched).flatMap(([id, ds]) => Object.entries(ds).map(([d, s]) => [id, d, s.off ? '' : s.start, s.off ? '' : s.end, s.off ? 'YES' : ''])),
+  faces: () => Object.entries(faces).filter(([, s]) => s && s.length).map(([id, s]) => [id, JSON.stringify(s.map(v => v.map(x => Math.round(x * 1e5) / 1e5))), new Date().toISOString()]),
+  punches: () => punches.map(p => { const d = new Date(p.t); return [p.uid, p.id, ymd(d), `${hm(d)}:${p2(d.getSeconds())}`, p.t, p.src || '', p.uid.split('-')[0]]; }) };
+const fromRows = {
+  emps: R => R.filter(r => r[0]).map(r => ({ id: String(r[0]).trim().toUpperCase(), name: String(r[1] || r[0]), position: String(r[2] || ''), ...(String(r[3]).toUpperCase() === 'NO' ? { active: false } : {}) })),
+  sched: R => { const o = {}; R.filter(r => r[0] && r[1]).forEach(r => { (o[String(r[0]).toUpperCase()] = o[String(r[0]).toUpperCase()] || {})[String(r[1])] = String(r[4]).toUpperCase() === 'YES' ? { off: true } : { start: String(r[2]), end: String(r[3]) }; }); return o; },
+  faces: R => { const o = {}; R.filter(r => r[0] && r[1]).forEach(r => { try { o[String(r[0]).toUpperCase()] = JSON.parse(r[1]); } catch (e) {} }); return o; },
+  punches: R => R.filter(r => r[0] && r[1] && +r[4]).map(r => ({ uid: String(r[0]), id: String(r[1]).toUpperCase(), t: +r[4], src: String(r[5] || '') })) };
+async function cloudPull(force) {
+  if (!cloudOn() || cloud.busy) return; if (!force && Date.now() - cloud.lastPull < 15000) return;
+  cloud.busy = true; cloudUi();
+  try {
+    await cloudSheet(); cloud.lastPull = Date.now();
+    const keys = Object.keys(TABS), res = await (await gfetch(`${SAPI}${cloud.sheet}/values:batchGet?${keys.map(k => 'ranges=' + rng(k, 'A2:G')).join('&')}&valueRenderOption=UNFORMATTED_VALUE`)).json();
+    keys.forEach((k, i) => {
+      if (cloud.dirty.has(k)) return;                                   // local change not uploaded yet - keep it
+      const R = (res.valueRanges[i] || {}).values || [], v = fromRows[k](R);
+      if (k === 'punches') { const inSheet = new Map(v.map(p => [p.uid, p.id]));
+        punches = [...v, ...punches.filter(p => !cloud.sent.has(p.uid) && !inSheet.has(p.uid))];
+        cloud.sent = inSheet; store.set('sent', Object.fromEntries(cloud.sent), true); store.set('punches', punches, true);
+        if (punches.some(p => !cloud.sent.has(p.uid))) cloud.dirty.add('punches'); }
+      else if (k === 'emps') { if (v.length || !emps.length) { emps = v; store.set('emps', emps, true); } else cloud.dirty.add('emps'); }   // empty Sheet + local list = first upload
+      else if (k === 'sched') { if (Object.keys(v).length || !Object.keys(sched).length) { sched = v; store.set('sched', sched, true); } else cloud.dirty.add('sched'); }
+      else if (k === 'faces') { if (Object.keys(v).length || !Object.keys(faces).length) { faces = v; store.set('faces', faces, true); } else cloud.dirty.add('faces'); }
+    });
+    cloud.err = ''; cloud.last = Date.now();
+    if (role === 'admin') { const on = ($$('.tab').find(x => x.classList.contains('on')) || {}).dataset; if (on && !document.querySelector('.modal')) ({ reg: renderReg, del: renderDel, sched: renderSched, tk: () => {}, log: renderLog })[on.tab](); }
+  } catch (e) { cloud.err = e.message; diag.lastError = 'Google Sheet: ' + e.message; }
+  finally { cloud.busy = false; cloudUi(); }
+  if (cloud.dirty.size) cloudQueue();
+}
+cloud.lastPull = 0;
+function cloudQueue(k) { if (k) cloud.dirty.add(k); cloudUi(); clearTimeout(cloud.timer); cloud.timer = setTimeout(cloudPush, 1500); }
+async function cloudPush() {
+  if (!cloudOn() || !cloud.dirty.size) { cloudUi(); return; }
+  if (cloud.busy) { cloudQueue(); return; }
+  cloud.busy = true; cloudUi();
+  try {
+    await cloudSheet();
+    for (const k of [...cloud.dirty]) {
+      cloud.dirty.delete(k); cloud.cur = k;
+      if (k === 'punches') {
+        const changed = [...cloud.sent].some(([uid, id]) => { const p = punches.find(x => x.uid === uid); return !p || p.id !== id; });
+        if (!changed) {                                                  // normal case: only add the new scans
+          const add = punches.filter(p => !cloud.sent.has(p.uid)); if (!add.length) continue;
+          const saved = punches; punches = add; const vals = rowsOf.punches(); punches = saved;
+          await gfetch(`${SAPI}${cloud.sheet}/values/${rng(k, 'A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { method: 'POST', body: JSON.stringify({ values: vals }) });
+          add.forEach(p => cloud.sent.set(p.uid, p.id)); store.set('sent', Object.fromEntries(cloud.sent), true); continue;
+        }
+        // scans edited / cleared on this device: keep scans other devices added meanwhile, then rewrite the tab
+        const R = ((await (await gfetch(`${SAPI}${cloud.sheet}/values/${rng(k, 'A2:G')}?valueRenderOption=UNFORMATTED_VALUE`)).json()).values || []);
+        fromRows.punches(R).forEach(p => { if (!cloud.sent.has(p.uid) && !punches.some(x => x.uid === p.uid)) punches.push(p); });
+        store.set('punches', punches, true);
+      }
+      const vals = rowsOf[k]();
+      await gfetch(`${SAPI}${cloud.sheet}/values/${rng(k, 'A2:G')}:clear`, { method: 'POST', body: '{}' });
+      if (vals.length) await gfetch(`${SAPI}${cloud.sheet}/values/${rng(k, 'A2')}?valueInputOption=RAW`, { method: 'PUT', body: JSON.stringify({ values: vals }) });
+      if (k === 'punches') { cloud.sent = new Map(punches.map(p => [p.uid, p.id])); store.set('sent', Object.fromEntries(cloud.sent), true); }
+    }
+    cloud.cur = null; cloud.err = ''; cloud.last = Date.now();
+  } catch (e) { cloud.err = e.message; diag.lastError = 'Google Sheet: ' + e.message; if (cloud.cur) cloud.dirty.add(cloud.cur); }
+  finally { cloud.busy = false; cloudUi(); }
+}
+async function cloudStart() { cloudUi(); await cloudPull(true); if (punches.some(p => !cloud.sent.has(p.uid))) cloudQueue('punches'); }
+setInterval(() => { if (cloudOn()) { if (role === 'emp' || role === 'admin') cloudPull(); } else cloudUi(); }, 60000);
+window.addEventListener('online', () => { if (cloudOn()) cloudStart(); });
+if (cloudOn()) setTimeout(cloudStart, 300); else setTimeout(cloudUi, 0);
+
+/* =========================================================== 1. gate + 2. login */
+const GATE_HASH = '9d6ce07c', ROLE_HASH = fnv('888');      // system password (unchanged, stored as a hash); both roles use the role password
+function show(id) { ['#s-gate', '#s-login', '#app'].forEach(s => $(s).hidden = s !== id); }
+if (sessionStorage.getItem('katt_gate') === GATE_HASH) show('#s-login');
+$('#gate-form').onsubmit = e => { e.preventDefault();
+  if (fnv($('#gate-pw').value) === GATE_HASH) { sessionStorage.setItem('katt_gate', GATE_HASH); show('#s-login'); $('#role-pw').focus(); }
+  else { $('#gate-msg').textContent = 'Wrong system password.'; $('#gate-pw').value = ''; } };
+$('#login-form').onsubmit = e => { e.preventDefault();
+  if (fnv($('#role-pw').value) !== ROLE_HASH) { $('#login-msg').textContent = 'Wrong password.'; $('#role-pw').value = ''; return; }
+  $('#role-pw').value = ''; $('#login-msg').textContent = ''; openRole($('#role').value); };
+$('#logout').onclick = () => { stopCamera(); $('#ai').hidden = true; $('#ai-open').hidden = true; show('#s-login'); };
+let role = null;
+function openRole(r) {
+  role = r; show('#app'); $('#ai-open').hidden = false;
+  $('#admin').hidden = r !== 'admin'; $('#cloud-btn').hidden = false; $('#kiosk').hidden = r !== 'emp'; $('#mode-label').textContent = r === 'admin' ? 'ADMIN CONSOLE' : 'FACE SCAN · EMPLOYEES';
+  if (r === 'admin') { tab('reg'); } else startKiosk();
+  cloudUi(); if (!cloudOn() && r === 'admin') toast('Tap ☁ Connect Google to load and save the shared records.', 4000);
+}
+setInterval(() => { const d = new Date(); $('#clock').textContent = `${nice(d)} · ${hm(d)}:${p2(d.getSeconds())}`; }, 1000);
+
+/* =========================================================== face engine (face-api.js) */
+const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/';
+let modelsReady = null, stream = null;
+const diag = { models: 'not loaded', camera: 'not started', lastError: '' };
+function loadModels() {
+  if (!modelsReady) modelsReady = (async () => {
+    if (!window.faceapi) throw new Error('The face recognition library did not load (no internet?).');
+    diag.models = 'loading';
+    await Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL), faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL), faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)]);
+    diag.models = 'ready';
+  })().catch(e => { modelsReady = null; diag.models = 'failed: ' + e.message; diag.lastError = e.message; throw e; });
+  return modelsReady;
+}
+async function startCamera(video) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This browser cannot use a camera here.');
+  stopCamera();
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false }); }
+  catch (e) { diag.camera = 'blocked: ' + e.name; diag.lastError = e.message; throw new Error(e.name === 'NotAllowedError' ? 'Camera permission was refused. Allow the camera (padlock / camera icon in the address bar).' : e.name === 'NotFoundError' ? 'No camera found.' : 'Camera error: ' + e.message); }
+  video.srcObject = stream; await video.play().catch(() => {}); diag.camera = 'on'; return stream;
+}
+function stopCamera() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; if (diag.camera === 'on') diag.camera = 'off'; clearInterval(kioskTimer); kioskTimer = null; }
+const detOpts = () => new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+async function detectAll(video) { return faceapi.detectAllFaces(video, detOpts()).withFaceLandmarks().withFaceDescriptors(); }
+function matcher() {
+  const labeled = Object.entries(faces).filter(([, d]) => d && d.length).map(([id, ds]) => new faceapi.LabeledFaceDescriptors(id, ds.map(x => new Float32Array(x))));
+  return labeled.length ? new faceapi.FaceMatcher(labeled, 0.5) : null;
+}
+/* liveness measure from the 68 face landmarks: inner-lip opening (MAR) */
+const ptDist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function marOf(p) { return ptDist(p[62], p[66]) / ptDist(p[60], p[64]); }
+function drawBoxes(canvas, video, dets, color) {
+  const w = video.videoWidth || 640, h = video.videoHeight || 480; canvas.width = w; canvas.height = h;
+  const g = canvas.getContext('2d'); g.clearRect(0, 0, w, h); g.lineWidth = 3; g.strokeStyle = color; g.shadowColor = color; g.shadowBlur = 12;
+  dets.forEach(d => { const b = d.detection.box; g.strokeRect(b.x, b.y, b.width, b.height); });
+}
+
+/* =========================================================== lights + modals */
+const statusHtml = (color, title, note) => `<div class="status"><div class="light ${color} pulse"></div><div><b>${esc(title)}</b><span>${esc(note || '')}</span></div></div>`;
+function modal(title, html, buttons) {
+  return new Promise(res => { const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="box" role="dialog" aria-modal="true"><h3>${esc(title)}</h3><div class="body">${html}</div><div class="foot"></div></div>`;
+    buttons.forEach(([l, cls, v]) => { const b = document.createElement('button'); b.className = 'btn ' + (cls || ''); b.textContent = l; b.onclick = () => { m.remove(); res(v); }; m.querySelector('.foot').appendChild(b); });
+    document.body.appendChild(m); m.querySelector('.foot .btn:last-child').focus(); });
+}
+
+/* =========================================================== admin tabs */
+function tab(k) { cloudPull(); $$('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === k)); $$('.pane').forEach(p => p.hidden = p.id !== 'p-' + k);
+  ({ reg: renderReg, del: renderDel, sched: renderSched, tk: renderTk, log: renderLog })[k](); }
+$$('.tab').forEach(t => t.onclick = () => tab(t.dataset.tab));
+const matches = (e, q) => !q || (e.name + ' ' + e.id).toUpperCase().includes(q.trim().toUpperCase());
+const isActive = e => !e || e.active !== false;
+function empRow(e) { const has = faces[e.id] && faces[e.id].length;
+  return `<button class="emp${isActive(e) ? '' : ' inactive'}" data-id="${esc(e.id)}"><span class="av">${esc(initials(e.name))}</span><span><span class="nm">${esc(e.name)}</span><br><span class="id">${esc(e.id)}</span></span><span class="tagf ${has ? 'yes' : 'no'}">${has ? 'FACE REGISTERED' : 'NOT REGISTERED'}</span>${isActive(e) ? '' : '<span class="tagf off">INACTIVE</span>'}</button>`; }
+
+/* ---- 1. register */
+function renderReg() {
+  const q = $('#reg-q').value, list = emps.filter(e => matches(e, q));
+  $('#reg-list').innerHTML = list.map(empRow).join('') || '<p class="hint">No employee found.</p>';
+  $$('#reg-list .emp').forEach(b => b.onclick = () => registerFlow(empById(b.dataset.id)));
+}
+$('#reg-q').oninput = renderReg;
+$('#add-emp').onclick = async () => {
+  const ok = await modal('New employee', `<div class="field"><label for="ne-id">Employee ID</label><input id="ne-id" placeholder="Employee number"></div><div class="field"><label for="ne-nm">Full name</label><input id="ne-nm"></div>`, [['Cancel', 'ghost', 0], ['Add', '', 1]]);
+  if (!ok) return; };
+document.addEventListener('click', e => { if (e.target && e.target.textContent === 'Add' && e.target.closest('.modal')) {
+  const id = ($('#ne-id') || {}).value?.trim().toUpperCase(), nm = ($('#ne-nm') || {}).value?.trim();
+  if (!id || !nm) { toast('Enter both the ID and the name.'); return; } if (empById(id)) { toast('That employee ID already exists.'); return; }
+  emps.push({ id, name: nm }); store.set('emps', emps); toast(`${nm} added`); setTimeout(renderReg, 50); } }, true);
+async function registerFlow(e) {
+  if (!isActive(e)) { $('#reg-status').innerHTML = statusHtml('red', `${e.name} is inactive`, 'Activate the employee first (Admin → 2 Edit / Activate).'); return; }
+  const ok = await modal('Confirm employee', `<div class="emp" style="cursor:default"><span class="av">${esc(initials(e.name))}</span><span><span class="nm">${esc(e.name)}</span><br><span class="id">${esc(e.id)}</span></span></div>
+    <p class="hint" style="margin-top:12px">${faces[e.id] ? 'This employee already has a registered face. Registering again replaces it.' : 'Register this employee\'s face?'}</p>`, [['Cancel', 'ghost', 0], ['Start registration', '', 1]]);
+  if (!ok) return;
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="box" style="width:min(620px,100%)"><h3>Facial registration · ${esc(e.name)}</h3>
+    <div class="lv"><span>1 · Look straight</span><span>2 · Open your mouth</span></div>
+    <div class="cam"><video autoplay muted playsinline></video><canvas></canvas><div class="frame"></div><div class="scan"></div><div class="note">Loading face engine…</div></div>
+    <div id="rg-st"></div><div class="foot"><button class="btn ghost" id="rg-x">Close</button></div></div>`;
+  document.body.appendChild(m);
+  const video = m.querySelector('video'), canvas = m.querySelector('canvas'), note = m.querySelector('.note'), st = m.querySelector('#rg-st');
+  let closed = false; m.querySelector('#rg-x').onclick = () => { closed = true; stopCamera(); m.remove(); renderReg(); };
+  const fail = msg => { st.innerHTML = statusHtml('red', 'Registration failed', msg); $('#reg-status').innerHTML = statusHtml('red', `${e.name} - not saved`, msg); };
+  try {
+    await loadModels(); note.textContent = 'Starting camera…'; await startCamera(video);
+    const lv = [...m.querySelectorAll('.lv span')], stepOn = i => lv.forEach((s, k) => { s.classList.toggle('done', k < i); s.classList.toggle('on', k === i); });
+    const samples = [], mars = []; let tries = 0;
+    stepOn(0); note.textContent = 'Step 1 - look straight at the camera and hold still…';
+    while (samples.length < 5 && tries < 60 && !closed) {
+      tries++; const dets = await detectAll(video);
+      drawBoxes(canvas, video, dets, dets.length === 1 ? '#3ee06a' : '#ff4b3e');
+      if (dets.length === 1 && dets[0].detection.score > 0.6) { const pts = dets[0].landmarks.positions;
+        samples.push(Array.from(dets[0].descriptor)); mars.push(marOf(pts)); note.textContent = `Step 1 - capturing… ${samples.length} / 5`; }
+      else note.textContent = dets.length ? 'Only one face please.' : 'No face found - move closer, face the light.';
+      await new Promise(r => setTimeout(r, 250));
+    }
+    if (closed) return;
+    if (samples.length < 5) { stopCamera(); return fail('Could not capture a clear face. Check the lighting and try again.'); }
+    // liveness: the same face must open the mouth (a printed photo or a phone picture cannot)
+    const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1], baseMar = med(mars), ref = new Float32Array(samples[0]);
+    const live = async (step, msg, test, failMsg) => {
+      stepOn(step); note.textContent = msg; const until = Date.now() + 15000; let st = 0;
+      while (Date.now() < until && !closed) {
+        const dets = await detectAll(video);
+        if (dets.length !== 1) { drawBoxes(canvas, video, dets, '#ff4b3e'); note.textContent = dets.length ? 'Only one face please.' : 'Keep your face in the frame.'; continue; }
+        if (faceapi.euclideanDistance(dets[0].descriptor, ref) > 0.55) { drawBoxes(canvas, video, dets, '#ff4b3e'); note.textContent = `Same person please - ${e.name}.`; continue; }
+        drawBoxes(canvas, video, dets, '#3ee06a'); note.textContent = msg;
+        st = test(dets[0].landmarks.positions, st); if (st === 'ok') return true;
+      }
+      if (!closed) { stopCamera(); fail(failMsg); } return false;
+    };
+    // mouth = clearly open for 2 frames in a row
+    if (!(await live(1, 'Step 2 - open your mouth wide', (p, st) => marOf(p) > Math.max(0.38, baseMar + 0.3) ? (st >= 1 ? 'ok' : st + 1) : 0,
+      'Open mouth not detected. Open your mouth wide while facing the camera.'))) return;
+    stepOn(2); stopCamera();
+    // same face already registered to someone else?
+    const mt = matcher();
+    if (mt) { const best = mt.findBestMatch(new Float32Array(samples[0])); if (best.label !== 'unknown' && best.label !== e.id && best.distance < 0.42) return fail(`This face is already registered to ${(empById(best.label) || {}).name || best.label}.`); }
+    faces[e.id] = samples; if (!store.set('faces', faces)) return fail('Browser storage is full or blocked.');
+    note.textContent = 'Saved.'; st.innerHTML = statusHtml('green', 'Facial data saved', `${e.name} (${e.id}) can now time in with face scan.`);
+    $('#reg-status').innerHTML = statusHtml('green', `${e.name} - facial data saved`, `${e.id} · ${new Date().toLocaleString()}`);
+  } catch (err) { stopCamera(); fail(err.message); }
+}
+
+/* ---- 2. edit / delete (password protected) */
+const EDIT_HASH = fnv('Fel001');
+function renderDel() {
+  const q = $('#del-q').value, list = emps.filter(e => matches(e, q));
+  $('#del-list').innerHTML = list.map(empRow).join('') || '<p class="hint">No employee found.</p>';
+  $$('#del-list .emp').forEach(b => b.onclick = () => editFlow(empById(b.dataset.id)));
+}
+function editFlow(e) {
+  const hasFace = !!(faces[e.id] && faces[e.id].length), scans = punches.filter(p => p.id === e.id).length;
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="box" role="dialog" aria-modal="true"><h3>Edit employee · ${esc(e.name)}</h3><div class="body">
+    <div class="field"><label for="ed-id">Employee ID</label><input id="ed-id" value="${esc(e.id)}" autocomplete="off"></div>
+    <div class="field"><label for="ed-nm">Full name</label><input id="ed-nm" value="${esc(e.name)}" autocomplete="off"></div>
+    <p class="hint">Status: <b style="color:${isActive(e) ? 'var(--ok)' : 'var(--bad)'}">${isActive(e) ? 'ACTIVE' : 'INACTIVE - no system access'}</b> · facial data: <b>${hasFace ? 'registered' : 'not registered'}</b> · ${scans} scan(s) on record</p>
+    <div class="field"><label for="ed-pw">Edit password (needed to apply any change)</label><input id="ed-pw" type="password" autocomplete="new-password"></div>
+    <p class="hint" id="ed-msg" style="color:var(--bad);min-height:1em"></p></div>
+    <div class="foot"><button class="btn ghost" data-a="x">Cancel</button>${hasFace ? '<button class="btn ghost red" data-a="face">Delete face</button>' : ''}${isActive(e) ? '<button class="btn red" data-a="act">Deactivate</button>' : '<button class="btn" data-a="act" style="background:linear-gradient(180deg,#3ee06a,#1f8a3e)">Activate</button>'}<button class="btn" data-a="save">Save changes</button></div></div>`;
+  document.body.appendChild(m); m.querySelector('#ed-nm').focus();
+  const msg = s => m.querySelector('#ed-msg').textContent = s, done = (title, note) => { m.remove(); $('#del-status').innerHTML = statusHtml('green', title, note); renderDel(); };
+  m.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+    const a = b.dataset.a; if (a === 'x') return m.remove();
+    const pw = m.querySelector('#ed-pw');
+    if (fnv(pw.value) !== EDIT_HASH) { msg(pw.value ? 'Wrong password - nothing was changed.' : 'Enter the edit password first.'); pw.value = ''; pw.focus(); return; }
+    if (a === 'save') {
+      const nid = m.querySelector('#ed-id').value.trim().toUpperCase(), nm = m.querySelector('#ed-nm').value.trim(), old = e.id, oldName = e.name;
+      if (!nid || !nm) return msg('Enter both the employee ID and the name.');
+      if (nid !== old.toUpperCase() && empById(nid)) return msg(`ID ${nid} is already used by ${empById(nid).name}.`);
+      e.name = nm;
+      if (nid !== old) { e.id = nid;                                       // move face, schedules and scans to the new ID
+        if (faces[old]) { faces[nid] = faces[old]; delete faces[old]; }
+        if (sched[old]) { sched[nid] = sched[old]; delete sched[old]; }
+        punches.forEach(p => { if (p.id === old) p.id = nid; }); }
+      if (![store.set('emps', emps), store.set('faces', faces), store.set('sched', sched), store.set('punches', punches)].every(Boolean)) return msg('Browser storage error - not saved.');
+      return done('Employee updated', `${old === nid ? nid : old + ' → ' + nid} · ${oldName === nm ? nm : oldName + ' → ' + nm}`);
+    }
+    if (a === 'face') { delete faces[e.id]; store.set('faces', faces); return done('Facial data deleted', `${e.name} (${e.id}) must register again to use face scan. Time logs are kept.`); }
+    if (a === 'act') {                                                   // access on / off only - nothing is deleted
+      e.active = !isActive(e); if (!store.set('emps', emps)) return msg('Browser storage error - not saved.');
+      return done(e.active ? 'Employee activated' : 'Employee deactivated', `${e.name} (${e.id}) ${e.active ? 'can use face scan again.' : 'can no longer time in / out. Face, schedules and time logs are kept.'}`);
+    }
+  });
+  m.querySelector('#ed-pw').onkeydown = ev => { if (ev.key === 'Enter') m.querySelector('[data-a="save"]').click(); };
+}
+$('#del-q').oninput = renderDel;
+
+/* ---- 3. schedule drop box */
+const drop = $('#sched-drop');
+drop.onclick = () => $('#sched-file').click(); drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#sched-file').click(); } };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('hot'); }; drop.ondragleave = () => drop.classList.remove('hot');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('hot'); [...e.dataTransfer.files].forEach(importSchedule); };
+$('#sched-file').onchange = e => { [...e.target.files].forEach(importSchedule); e.target.value = ''; };
+function cellDate(v) {
+  if (v instanceof Date && !isNaN(v)) return new Date(v.getFullYear(), v.getMonth(), v.getDate());
+  if (typeof v === 'number' && v > 20000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 864e5)); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); }
+  const s = String(v ?? '').trim(); let m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return new Date(+m[1], +m[2] - 1, +m[3]);
+  if ((m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/))) { let y = +m[3]; if (y < 100) y += 2000; return +m[1] > 12 ? new Date(y, +m[2] - 1, +m[1]) : new Date(y, +m[1] - 1, +m[2]); }
+  const t = Date.parse(s); if (s && /[a-z]/i.test(s) && /\d/.test(s) && !isNaN(t)) { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  return null;
+}
+function cellTime(v) {
+  if (v instanceof Date && !isNaN(v)) return hm(v);
+  if (typeof v === 'number' && v >= 0 && v < 1) { const mins = Math.round(v * 1440); return `${p2(Math.floor(mins / 60) % 24)}:${p2(mins % 60)}`; }
+  const m = String(v ?? '').trim().match(/^(\d{1,2})(?::?(\d{2}))?\s*(am|pm|a|p)?$/i); if (!m) return null;
+  let h = +m[1]; const mi = +(m[2] || 0), ap = (m[3] || '').toLowerCase();
+  if (ap.startsWith('p') && h < 12) h += 12; if (ap.startsWith('a') && h === 12) h = 0; if (h > 23 || mi > 59) return null; return `${p2(h)}:${p2(mi)}`;
+}
+function shiftOf(v) {
+  const s = String(v ?? '').trim(); if (!s) return null;
+  if (/^(off|rd|rest|leave|vl|sl|holiday|day ?off|x|-)$/i.test(s)) return { off: true };
+  const m = s.match(/(\d{1,2}(?::?\d{2})?\s*(?:am|pm|a|p)?)\s*(?:-|–|—|to)\s*(\d{1,2}(?::?\d{2})?\s*(?:am|pm|a|p)?)/i);
+  if (!m) return null; const a = cellTime(m[1]), b = cellTime(m[2]); return a && b ? { start: a, end: b } : null;
+}
+async function importSchedule(file) {
+  const st = $('#sched-status');
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true });
+    let added = 0, people = new Set(), newEmps = 0;
+    for (const name of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '' });
+      let hi = rows.findIndex((r, i) => i < 15 && r.some(c => /emp|id|staff|code/i.test(String(c))));
+      if (hi < 0) continue;
+      const H = rows[hi].map(c => String(c).trim()), low = H.map(h => h.toLowerCase());
+      const col = re => low.findIndex(h => re.test(h));
+      const cId = col(/emp.*(id|no|#|code)|^id$|employee id|staff id|^code$/), cName = col(/name/);
+      const dateCols = H.map((h, i) => [cellDate(rows[hi][i]), i]).filter(([d]) => d);
+      const cDate = col(/^date|date$|work ?date|shift ?date/), cStart = col(/start|time ?in|^in$|from/), cEnd = col(/end|time ?out|^out$|^to$/), cShift = col(/shift|schedule|sched/);
+      if (cId < 0) continue;
+      const put = (id, nm, d, sh) => { if (!id || !d || !sh) return; id = String(id).trim().toUpperCase();
+        if (!empById(id)) { emps.push({ id, name: String(nm || id).trim() }); newEmps++; } else if (nm && empById(id).name === id) empById(id).name = String(nm).trim();
+        (sched[id] = sched[id] || {})[ymd(d)] = sh; added++; people.add(id); };
+      for (const r of rows.slice(hi + 1)) {
+        const id = r[cId]; if (!String(id).trim()) continue;
+        if (cDate >= 0) put(id, cName >= 0 ? r[cName] : '', cellDate(r[cDate]), cShift >= 0 ? shiftOf(r[cShift]) : (cellTime(r[cStart]) && cellTime(r[cEnd]) ? { start: cellTime(r[cStart]), end: cellTime(r[cEnd]) } : shiftOf(r[cStart])));
+        else if (dateCols.length >= 2) dateCols.forEach(([d, i]) => put(id, cName >= 0 ? r[cName] : '', d, shiftOf(r[i])));
+      }
+    }
+    if (!added) throw new Error('No schedule found. The sheet needs an Employee ID column plus either Date + Start/End (or Shift) columns, or one column per date with times like 09:00-18:00.');
+    store.set('sched', sched); store.set('emps', emps);
+    st.innerHTML = statusHtml('green', `Schedule imported - ${file.name}`, `${added} shift(s) for ${people.size} employee(s)${newEmps ? ` · ${newEmps} new employee(s) added` : ''}.`);
+    renderSched();
+  } catch (e) { st.innerHTML = statusHtml('red', `Could not read ${file.name}`, e.message); }
+}
+function renderSched() {
+  const ids = Object.keys(sched), all = ids.flatMap(id => Object.entries(sched[id]).map(([d, s]) => ({ id, d, s }))).sort((a, b) => b.d.localeCompare(a.d) || a.id.localeCompare(b.id));
+  const dates = all.map(x => x.d).sort();
+  $('#sched-stats').innerHTML = `<div class="stat"><b>${ids.length}</b><span>employees with schedules</span></div><div class="stat"><b>${all.length}</b><span>shifts stored</span></div>
+    <div class="stat"><b>${dates.length ? dates[0].slice(5) + ' → ' + dates[dates.length - 1].slice(5) : '—'}</b><span>date range</span></div>`;
+  $('#sched-table').innerHTML = all.length ? `<table><thead><tr><th>Date</th><th>Employee ID</th><th>Name</th><th>Shift</th></tr></thead><tbody>${all.slice(0, 400).map(x => `<tr><td>${x.d}</td><td>${esc(x.id)}</td><td>${esc((empById(x.id) || {}).name || '')}</td><td>${x.s.off ? 'OFF' : `${x.s.start} - ${x.s.end}`}</td></tr>`).join('')}</tbody></table>` : '<p class="hint" style="padding:12px">No schedules yet.</p>';
+}
+$('#sched-clear').onclick = async () => { if (await modal('Clear all schedules?', '<p>Every imported schedule will be removed.</p>', [['Cancel', 'ghost', 0], ['Clear', 'red', 1]])) { sched = {}; store.set('sched', sched); renderSched(); $('#sched-status').innerHTML = statusHtml('green', 'Schedules cleared', ''); } };
+$('#sched-tpl').onclick = () => {
+  const rows = [['Employee ID', 'Employee Name', 'Date', 'Start', 'End']], start = new Date(); start.setDate(start.getDate() - 3);
+  emps.slice(0, 6).forEach((e, k) => { for (let i = 0; i < 14; i++) { const d = new Date(start); d.setDate(d.getDate() + i); const dow = d.getDay();
+    if (dow === 0 || (k === 5 && dow === 6)) rows.push([e.id, e.name, ymd(d), 'OFF', '']); else rows.push([e.id, e.name, ymd(d), k === 3 ? '22:00' : '09:00', k === 3 ? '06:00' : '18:00']); } });
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Schedule'); XLSX.writeFile(wb, 'Schedule template.xlsx');
+};
+function schedFor(id, d) { const s = sched[String(id).toUpperCase()]; return s ? s[typeof d === 'string' ? d : ymd(d)] : null; }
+
+/* =========================================================== attendance rules */
+/* first in / last out per shift: a scan belongs to the open shift if it is less than 16 h after that shift's first in and
+   (same calendar day, or first in + 8 h crosses midnight = night shift). Otherwise it starts a new shift (time in). */
+const H16 = 16 * 36e5, H8 = 8 * 36e5;
+function shiftsOf(id, list = punches) {
+  const ps = list.filter(p => p.id === id).map(p => p.t).sort((a, b) => a - b), out = [];
+  for (const t of ps) {
+    const r = out[out.length - 1];
+    // a scan on the next calendar day only closes the shift if that shift is a night shift (by the schedule; without one, by the 8 h rule)
+    const sd = r && schedFor(id, ymd(new Date(r.in))), night = r && (sd ? !sd.off && minsOf(sd.end) <= minsOf(sd.start) : ymd(new Date(r.in + H8)) !== ymd(new Date(r.in)));
+    if (r && !r.noIn && t - r.in < H16 && (ymd(new Date(r.in)) === ymd(new Date(t)) || night)) r.out = t;
+    else out.push({ id, in: t, out: null, noIn: nightOutOnly(id, t, out) });
+
+  }
+  out.forEach(r => { r.night = !!(r.out && ymd(new Date(r.out)) !== ymd(new Date(r.in))); r.date = ymd(new Date(r.in));
+    if (r.noIn) { const p = new Date(r.in); p.setDate(p.getDate() - 1); r.date = ymd(p); r.night = true; } });
+  return out;
+}
+/* night shift with no time in: a scan near the end of YESTERDAY's night shift (and not near today's start),
+   with no other scan for that night, is that shift's time out - it is filed under the day the shift started */
+function nightOutOnly(id, t, out) {
+  const d = new Date(t), p = new Date(d); p.setDate(p.getDate() - 1); const pk = ymd(p), ps = schedFor(id, pk);
+  if (!ps || ps.off || minsOf(ps.end) > minsOf(ps.start)) return false;
+  if (out.some(x => ymd(new Date(x.in)) === pk && !x.noIn)) return false;
+  const end = new Date(`${ymd(d)}T${ps.end}:00`).getTime(), ts = schedFor(id, ymd(d)), start = ts && !ts.off ? new Date(`${ymd(d)}T${ts.start}:00`).getTime() : Infinity;
+  return Math.abs(t - end) < 4 * 36e5 && Math.abs(t - end) < Math.abs(t - start);
+}
+const allShifts = (list = punches) => [...new Set(list.map(p => p.id))].flatMap(id => shiftsOf(id, list));
+function recordScan(id, t, src) {
+  const recent = punches.filter(p => p.id === id && Math.abs(p.t - t) < 60e3);
+  if (recent.length) return { dup: true, shift: shiftsOf(id).find(r => r.in <= t + 1 && (r.out || r.in) >= t - 60e3) };
+  punches.push({ id, t, src, uid: `${DEVICE}-${t}-${id}` }); store.set('punches', punches);
+  const s = shiftsOf(id).find(r => r.in === t || r.out === t);
+  return { kind: s && s.in === t ? 'in' : 'out', shift: s };
+}
+
+/* =========================================================== EMPLOYEES: face scan kiosk */
+let kioskTimer = null, lastSeen = {}, busy = false;
+function resultHtml(color, who, eid, schedTxt, okTxt, cls) {
+  return `<div class="center"><div class="light big ${color} ${color ? 'pulse' : ''}"></div></div><div class="who">${esc(who)}</div><div class="eid">${esc(eid)}</div>${schedTxt ? `<div class="sched">${esc(schedTxt)}</div>` : ''}<div class="${cls || 'ok'}">${esc(okTxt)}</div>`;
+}
+function schedText(id, d) { const s = schedFor(id, d); return s ? (s.off ? 'Today: REST DAY' : `Schedule: ${s.start} – ${s.end}`) : 'No schedule uploaded'; }
+function announce(id, t, src) {
+  if (!isActive(empById(id))) { const x = empById(id);
+    $('#k-result').innerHTML = resultHtml('red', x.name, x.id, '', 'ACCESS DISABLED - PLEASE SEE THE ADMIN', 'bad');
+    clearTimeout(announce.t); announce.t = setTimeout(() => { announce.t = null; $('#k-result').innerHTML = resultHtml('', 'Look at the camera', 'Face scan time in / time out', '', '', 'eid'); }, 7000); return; }
+  const e = empById(id) || { id, name: id }, r = recordScan(id, t, src), d = new Date(t);
+  const msg = r.dup ? 'ALREADY RECORDED' : r.kind === 'in' ? 'TIME IN SUCCESS' : 'TIME OUT RECORDED';
+  const sub = r.shift ? `In ${hm(new Date(r.shift.in))}${r.shift.out ? ' · Out ' + hm(new Date(r.shift.out)) : ''}${r.shift.night ? ' · Night shift' : ''}` : '';
+  $('#k-result').innerHTML = resultHtml('green', e.name, `${e.id} · ${nice(d)} ${hm(d)}`, schedText(id, r.shift ? new Date(r.shift.in) : d), msg) + `<div class="eid" style="margin-top:8px">${esc(sub)}</div>`;
+  clearTimeout(announce.t); announce.t = setTimeout(() => { $('#k-result').innerHTML = resultHtml('', 'Look at the camera', 'Face scan time in / time out', '', '', 'eid'); }, 7000);
+}
+async function startKiosk() {
+  const video = $('#k-video'), canvas = $('#k-canvas'), note = $('#k-note');
+  try {
+    note.textContent = 'Loading face engine…'; await loadModels();
+    note.textContent = 'Starting camera…'; await startCamera(video);
+    note.textContent = Object.keys(faces).length ? 'Scanning… look at the camera' : 'No faces registered yet - ask the admin to register you.';
+    kioskTimer = setInterval(async () => {
+      if (busy || role !== 'emp' || !stream) return; busy = true;
+      try {
+        const dets = await detectAll(video), mt = matcher();
+        if (!dets.length) { drawBoxes(canvas, video, [], '#4b8fb3'); return; }
+        if (dets.length > 1) { drawBoxes(canvas, video, dets, '#ffd23d'); note.textContent = 'One person at a time please.'; return; }
+        const best = mt ? mt.findBestMatch(dets[0].descriptor) : { label: 'unknown' };
+        drawBoxes(canvas, video, dets, best.label === 'unknown' ? '#ff4b3e' : '#3ee06a');
+        if (best.label === 'unknown') { note.textContent = 'Face not recognised'; lastSeen = {};
+          if (!announce.t) $('#k-result').innerHTML = resultHtml('red', 'Face not recognised', 'Not registered, or move closer to the camera', '', 'PLEASE SEE THE ADMIN', 'bad'); return; }
+        lastSeen[best.label] = (lastSeen[best.label] || 0) + 1;
+        if (lastSeen[best.label] >= 2) { lastSeen = {}; announce(best.label, Date.now(), 'face'); note.textContent = 'Recognised'; }
+      } catch (e) { diag.lastError = e.message; } finally { busy = false; }
+    }, 450);
+  } catch (e) { note.textContent = e.message; $('#k-result').innerHTML = resultHtml('red', 'Camera / engine not available', e.message, '', 'PLEASE SEE THE ADMIN (ASK AI)', 'bad'); }
+}
+
+/* =========================================================== 4. time keeping generator */
+function periods() {
+  const out = [], now = new Date();
+  for (let k = -6; k <= 1; k++) {
+    const y = new Date(now.getFullYear(), now.getMonth() + k, 1), Y = y.getFullYear(), M = y.getMonth();
+    out.push({ from: new Date(Y, M, 10), to: new Date(Y, M, 24) }, { from: new Date(Y, M, 25), to: new Date(Y, M + 1, 9) });
+  }
+  return out.map(p => ({ ...p, label: `${MON[p.from.getMonth()]} ${p.from.getDate()} – ${MON[p.to.getMonth()]} ${p.to.getDate()}, ${p.to.getFullYear()}  (${p.from.getDate() === 10 ? '10th – 24th' : '25th – 9th'})` }));
+}
+let PER = [];
+function renderTk() {
+  PER = periods(); const now = Date.now(), cur = PER.findIndex(p => p.from.getTime() <= now && now <= p.to.getTime() + 864e5);
+  $('#tk-period').innerHTML = PER.map((p, i) => `<option value="${i}" ${i === cur ? 'selected' : ''}>${p.label}</option>`).join('');
+}
+const daysOf = p => { const out = []; for (let d = new Date(p.from); d <= p.to; d.setDate(d.getDate() + 1)) out.push(new Date(d)); return out; };
+const minsOf = s => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+/* a shift with only one scan: still on duty, forgot to time out, or forgot to time in (scan near the shift end) */
+function gapOf(r, s) {
+  if (!r || r.out) return null;
+  if (r.noIn) return 'NO TIME IN';
+  const sch = s && !s.off, start = sch ? new Date(`${r.date}T${s.start}:00`).getTime() : null;
+  let end = sch ? new Date(`${r.date}T${s.end}:00`).getTime() : r.in + 9 * 36e5; if (sch && end <= start) end += 864e5;
+  if (sch && Math.abs(r.in - end) < Math.abs(r.in - start)) return 'NO TIME IN';
+  return Date.now() < Math.max(end, r.in + 9 * 36e5) + 2 * 36e5 ? 'ON DUTY' : 'NO TIME OUT';
+}
+function tkData(p, grace) {
+  const days = daysOf(p), keys = days.map(ymd), shifts = allShifts().filter(r => keys.includes(r.date));
+  const ids = [...new Set([...emps.map(e => e.id), ...shifts.map(r => r.id)])], DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const tk = [], sum = [], todayKey = ymd(new Date());
+  for (const id of ids) {
+    const e = empById(id) || { id, name: id };
+    let schedDays = 0, absent = 0, tardy = 0, present = 0, tardyMin = 0, incomplete = 0;
+    for (const d of days) {
+      const k = ymd(d), r = shifts.find(x => x.id === id && x.date === k), s = schedFor(id, k), gap = gapOf(r, s);
+      if (!r && !s) continue;
+      let status = '';
+      if (k > todayKey && !r) status = s.off ? 'REST DAY' : 'UPCOMING';                 // future day: schedule only, not counted
+      else if (s && !s.off) { schedDays++;
+        if (!r) { absent++; status = 'ABSENT'; }
+        else if (gap === 'NO TIME IN') { present++; status = ''; }
+        else { present++; const diff = Math.round((r.in - new Date(`${k}T${s.start}:00`).getTime()) / 6e4); if (diff > grace) { tardy++; tardyMin += diff; status = `LATE ${diff} min`; } else status = 'ON TIME'; } }
+      else if (s && s.off) status = r ? 'WORKED ON REST DAY' : 'REST DAY'; else status = 'NO SCHEDULE';
+      if (gap === 'NO TIME IN' || gap === 'NO TIME OUT') { incomplete++; status = `INCOMPLETE - ${gap}` + (status && status !== 'ON TIME' ? ` · ${status}` : ''); }
+      else if (gap === 'ON DUTY') status += ' · ON DUTY';
+      // one row = schedule + time log of the day
+      tk.push([id, e.name, k, DOW[d.getDay()],
+        s ? (s.off ? 'OFF' : s.start) : '', s && !s.off ? s.end : '', s ? (s.off ? 'REST DAY' : (minsOf(s.end) <= minsOf(s.start) ? 'NIGHT' : 'DAY')) : '',
+        r && gap !== 'NO TIME IN' ? hm(new Date(r.in)) : '', r && r.out ? `${hm(new Date(r.out))}${r.night ? ' (+1)' : ''}` : gap === 'NO TIME IN' ? hm(new Date(r.in)) + (r.night ? ' (+1)' : '') : '', r && r.out ? Math.round((r.out - r.in) / 36e4) / 10 : '', r ? (r.night ? 'NIGHT' : 'DAY') : '', status]);
+    }
+    if (schedDays || present) sum.push([id, e.name, schedDays, present, absent, schedDays ? absent / schedDays : 0, tardy, present ? tardy / present : 0, tardyMin, incomplete]);
+  }
+  return { tk, sum, days };
+}
+async function generateTk() {
+  const p = PER[+$('#tk-period').value], grace = Math.max(0, +$('#tk-grace').value || 0), st = $('#tk-status');
+  try {
+    if (!window.ExcelJS) throw new Error('The Excel library did not load (no internet?).');
+    const { tk, sum } = tkData(p, grace);
+    if (!tk.length) throw new Error('No scans or schedules in this period. Upload schedules first (tab 3).');
+    const wb = new ExcelJS.Workbook(); wb.creator = 'K-Attendance System';
+    const fill = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } }), white = { bold: true, color: { argb: 'FFFFFFFF' } };
+    const title = (ws, text, n) => { ws.mergeCells(1, 1, 1, n); const c = ws.getCell(1, 1); c.value = `K-ATTENDANCE · ${text} · ${nice(p.from)} – ${nice(p.to)}`; c.font = { bold: true, size: 14, color: { argb: 'FFFFFFFF' } }; c.fill = fill('FF22587A'); ws.getRow(1).height = 26; };
+    /* sheet 1: schedule and time logs side by side, one row per employee per day */
+    const COLS = ['Employee ID', 'Name', 'Date', 'Day', 'Start', 'End', 'Type', 'First In', 'Last Out', 'Hours', 'Shift', 'Status'];
+    const w1 = wb.addWorksheet('Schedule & Time Logs'); title(w1, 'SCHEDULE & TIME LOGS (first in / last out)', COLS.length);
+    w1.addRow(['', '', '', '', 'SCHEDULE', '', '', 'TIME LOGS', '', '', '', '']); w1.mergeCells(2, 1, 2, 4); w1.mergeCells(2, 5, 2, 7); w1.mergeCells(2, 8, 2, 11);
+    const g = w1.getRow(2); g.font = white; g.alignment = { horizontal: 'center' }; [1, 2, 3, 4].forEach(c => g.getCell(c).fill = fill('FF2B2D31')); [5, 6, 7].forEach(c => g.getCell(c).fill = fill('FF3B6E8F')); [8, 9, 10, 11].forEach(c => g.getCell(c).fill = fill('FF1F8A4C')); g.getCell(12).fill = fill('FF2B2D31');
+    w1.addRow(COLS); const h = w1.getRow(3); h.font = white; h.eachCell((c, i) => c.fill = fill(i >= 5 && i <= 7 ? 'FF3B6E8F' : i >= 8 && i <= 11 ? 'FF1F8A4C' : 'FF2B2D31'));
+    w1.views = [{ state: 'frozen', ySplit: 3, xSplit: 2 }]; w1.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: COLS.length } };
+    let prev = null;
+    tk.forEach(r => { const row = w1.addRow(r);
+      if (prev && prev !== r[0]) row.border = { top: { style: 'thin', color: { argb: 'FF9FB3C2' } } }; prev = r[0];
+      [5, 6, 7].forEach(c => row.getCell(c).fill = fill('FFEEF4F8'));
+      const stt = String(r[11]); if (stt === 'ABSENT') row.getCell(12).font = { color: { argb: 'FFC0392B' }, bold: true }; else if (stt.startsWith('LATE')) row.getCell(12).font = { color: { argb: 'FFB7791F' }, bold: true }; else if (stt.startsWith('INCOMPLETE')) { row.getCell(12).font = { color: { argb: 'FF8E44AD' }, bold: true }; row.getCell(stt.includes('TIME IN') ? 8 : 9).fill = fill('FFF3E5F5'); }
+      else if (stt === 'UPCOMING' || stt === 'REST DAY') row.getCell(12).font = { color: { argb: 'FF7A8A96' } };
+      if (r[10] === 'NIGHT') row.getCell(11).fill = fill('FFDCE9F2'); });
+    [13, 24, 11, 6, 8, 8, 10, 9, 11, 7, 8, 20].forEach((w, i) => w1.getColumn(i + 1).width = w);
+    /* sheet 2: summary */
+    const SC = ['Employee ID', 'Name', 'Scheduled Days', 'Days Present', 'Absences', 'Absenteeism %', 'Tardiness (count)', 'Tardiness %', 'Late Minutes', 'Incomplete Logs'];
+    const w3 = wb.addWorksheet('Summary'); title(w3, 'SUMMARY - ABSENTEEISM & TARDINESS', SC.length);
+    w3.addRow(SC); const h3 = w3.getRow(2); h3.font = white; h3.fill = fill('FF2B2D31'); w3.views = [{ state: 'frozen', ySplit: 2 }];
+    sum.forEach(r => w3.addRow(r)); w3.getColumn(6).numFmt = '0.0%'; w3.getColumn(8).numFmt = '0.0%'; [14, 24, 15, 13, 11, 14, 16, 12, 13, 15].forEach((w, i) => w3.getColumn(i + 1).width = w);
+    const T = sum.reduce((a, r) => [a[0] + r[2], a[1] + r[3], a[2] + r[4], a[3] + r[6], a[4] + r[8], a[5] + r[9]], [0, 0, 0, 0, 0, 0]);
+    const tr = w3.addRow(['TOTAL', `${sum.length} employees`, T[0], T[1], T[2], T[0] ? T[2] / T[0] : 0, T[3], T[1] ? T[3] / T[1] : 0, T[4], T[5]]); tr.font = { bold: true }; tr.fill = fill('FFDCE9F2');
+    const buf = await wb.xlsx.writeBuffer(), name = `Time Keeping ${ymd(p.from)} to ${ymd(p.to)}.xlsx`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    st.innerHTML = statusHtml('green', 'Time keeping generated', `${name} · ${tk.length} day rows · grace ${grace} min`);
+    $('#tk-stats').innerHTML = `<div class="stat"><b>${sum.length}</b><span>employees</span></div><div class="stat"><b>${T[2]}</b><span>absences · ${(T[0] ? T[2] / T[0] * 100 : 0).toFixed(1)}%</span></div>
+      <div class="stat"><b>${T[3]}</b><span>tardy · ${(T[1] ? T[3] / T[1] * 100 : 0).toFixed(1)}%</span></div><div class="stat"><b>${tk.filter(r => r[10] === 'NIGHT').length}</b><span>night shifts</span></div><div class="stat"><b>${T[5]}</b><span>incomplete logs (no time in / out)</span></div>`;
+  } catch (e) { st.innerHTML = statusHtml('red', 'Not generated', e.message); }
+}
+$('#tk-go').onclick = generateTk;
+
+/* =========================================================== 5. Time logs in the Manual Time Logs format
+   The template workbook is embedded (TL_TPL). Only cell values are written into its sheet XML, so styles, merges,
+   colour rules and frozen panes stay exactly as in the Manual Time Logs template. */
+const TL_TPL = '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';   // template: Manual Time Logs.xlsx
+const XNS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+  PNS = 'http://schemas.openxmlformats.org/package/2006/relationships', CNS = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const LEGENDS = ['', 'Worked', 'AB', 'Rest Day'];       // legends the system may set; anything else was typed by HR and is kept
+const colName = n => { let s = ''; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; };
+const colNum = s => [...s].reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0);
+const serialOf = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1899, 11, 30)) / 864e5);
+const dateOfSerial = v => { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); };
+const timeFrac = t => { const d = new Date(t); return Math.round((d.getHours() * 60 + d.getMinutes()) / 1440 * 1e10) / 1e10; };
+const xparse = s => new DOMParser().parseFromString(s, 'application/xml');
+const xser = d => { const s = new XMLSerializer().serializeToString(d); return s.startsWith('<?xml') ? s : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + s; };
+const kids = (el, tag) => [...el.getElementsByTagNameNS(XNS, tag)];
+const refCol = c => colNum(c.getAttribute('r').replace(/\d+/g, ''));
+
+function xlCellVal(W, c) {
+  if (!c) return ''; const t = c.getAttribute('t'), v = kids(c, 'v')[0];
+  if (t === 's') return v ? (W.sst[+v.textContent] ?? '') : '';
+  if (t === 'inlineStr') return kids(c, 't').map(x => x.textContent).join('');
+  return v ? v.textContent : '';
+}
+async function tlOpen(bytes) {
+  if (!window.JSZip) throw new Error('The Excel library did not load (no internet?).');
+  const zip = await JSZip.loadAsync(bytes), txt = p => zip.file(p) ? zip.file(p).async('string') : null;
+  const W = { zip, wbDoc: xparse(await txt('xl/workbook.xml')), relDoc: xparse(await txt('xl/_rels/workbook.xml.rels')), ctDoc: xparse(await txt('[Content_Types].xml')), sheets: [] };
+  const sst = await txt('xl/sharedStrings.xml'); W.sst = sst ? kids(xparse(sst), 'si').map(si => kids(si, 't').map(t => t.textContent).join('')) : [];
+  const rel = {}; [...W.relDoc.getElementsByTagNameNS(PNS, 'Relationship')].forEach(r => rel[r.getAttribute('Id')] = r.getAttribute('Target'));
+  for (const sh of kids(W.wbDoc, 'sheet')) {
+    const tgt = rel[sh.getAttributeNS(RNS, 'id')]; if (!tgt) continue;
+    const path = tgt.startsWith('/') ? tgt.slice(1) : 'xl/' + tgt.replace(/^\.\//, ''), s = await txt(path); if (!s) continue;
+    const S = tlSheet(W, xparse(s)); if (S) { S.name = sh.getAttribute('name'); S.path = path; W.sheets.push(S); }
+  }
+  return W;
+}
+function tlSheet(W, doc) {
+  const sd = kids(doc, 'sheetData')[0]; if (!sd) return null;
+  const rows = new Map(); kids(sd, 'row').forEach(r => rows.set(+r.getAttribute('r'), r));
+  const cellsOf = r => { const m = new Map(); if (r) kids(r, 'c').forEach(c => m.set(refCol(c), c)); return m; };
+  let hdr = 0; for (let i = 2; i <= 15 && !hdr; i++) if (/employee\s*id/i.test(xlCellVal(W, cellsOf(rows.get(i)).get(1)))) hdr = i;
+  if (!hdr) return null;
+  const H = cellsOf(rows.get(hdr)), D = cellsOf(rows.get(hdr - 1)), days = new Map(); let g0 = 1e9, lastCol = 2;
+  for (const [col, c] of H) if (/^schedule/i.test(xlCellVal(W, c).trim())) { const v = parseFloat(xlCellVal(W, D.get(col)));
+    if (v > 20000) { days.set(ymd(dateOfSerial(v)), col); g0 = Math.min(g0, col); lastCol = Math.max(lastCol, col + 3); } }
+  if (!days.size) return null;
+  const ids = new Map(); let maxRow = hdr + 1;
+  for (const [n, r] of rows) if (n > hdr) { const id = xlCellVal(W, cellsOf(r).get(1)).trim().toUpperCase(); if (id) { ids.set(id, n); maxRow = Math.max(maxRow, n); } }
+  // style template = the fullest data row under the header
+  let tpl = new Map(); for (let n = hdr + 1; n <= hdr + 3; n++) { const m = cellsOf(rows.get(n)); if (m.size > tpl.size) tpl = m; }
+  const S = { W, doc, sd, rows, hdr, days, ids, g0, lastCol, maxRow, cellsOf, tpl };
+  S.style = col => { const c = S.tpl.get(col); return c && c.getAttribute('s'); };
+  return S;
+}
+function tlRow(S, n) {
+  let r = S.rows.get(n); if (r) return r;
+  r = S.doc.createElementNS(XNS, 'row'); r.setAttribute('r', n);
+  const next = [...S.rows.keys()].filter(k => k > n).sort((a, b) => a - b)[0];
+  S.sd.insertBefore(r, next ? S.rows.get(next) : null); S.rows.set(n, r); return r;
+}
+function tlCell(S, n, col) {
+  const r = tlRow(S, n); let after = null;
+  for (const c of kids(r, 'c')) { const k = refCol(c); if (k === col) return c; if (k > col) { after = c; break; } }
+  const c = S.doc.createElementNS(XNS, 'c'); c.setAttribute('r', colName(col) + n); const st = S.style(col); if (st) c.setAttribute('s', st);
+  r.insertBefore(c, after); r.removeAttribute('spans'); return c;
+}
+function tlSet(S, c, v) {          // number = time / date value, string = text, null = empty
+  while (c.firstChild) c.removeChild(c.firstChild); c.removeAttribute('t');
+  if (v === null || v === '') return;
+  if (typeof v === 'number') { const e = S.doc.createElementNS(XNS, 'v'); e.textContent = String(v); c.appendChild(e); return; }
+  c.setAttribute('t', 'inlineStr'); const is = S.doc.createElementNS(XNS, 'is'), t = S.doc.createElementNS(XNS, 't'); t.textContent = v; is.appendChild(t); c.appendChild(is);
+}
+function tlNewRow(S, id) {
+  const used = new Set(S.ids.values()); let n = S.hdr + 1;
+  while (used.has(n) || xlCellVal(S.W, S.cellsOf(S.rows.get(n)).get(1)).trim()) n++;
+  const r = tlRow(S, n); r.removeAttribute('ht'); r.removeAttribute('customHeight');
+  for (let c = 1; c <= S.lastCol; c++) { const el = tlCell(S, n, c); if (c >= 3) tlSet(S, el, null); }   // claims the row (clears any sample values)
+  tlSet(S, tlCell(S, n, 1), id); tlSet(S, tlCell(S, n, 2), (empById(id) || {}).name || id);
+  S.ids.set(id, n); S.maxRow = Math.max(S.maxRow, n); return n;
+}
+/* new period tab, cloned from the latest one: same styles, one 4-column group per day */
+function tlAddPeriod(W, key) {
+  const T = W.sheets.slice().sort((a, b) => [...b.days.keys()].sort()[0].localeCompare([...a.days.keys()].sort()[0]))[0];
+  const first = [...T.days.keys()].sort()[0], startDay = +first.slice(8), [y, m, d] = key.split('-').map(Number);
+  const from = d >= startDay ? new Date(y, m - 1, startDay) : new Date(y, m - 2, startDay), to = new Date(from.getFullYear(), from.getMonth() + 1, startDay - 1);
+  const N = Math.round((to - from) / 864e5) + 1, N0 = T.days.size, g0 = T.g0, oldEnd = g0 + 4 * N0 - 1, newEnd = g0 + 4 * N - 1, shift = newEnd - oldEnd;
+  const doc = xparse(xser(T.doc)), sd = kids(doc, 'sheetData')[0], hdr = T.hdr;
+  for (const r of kids(sd, 'row')) {
+    const n = +r.getAttribute('r'), cells = kids(r, 'c'), byCol = new Map(cells.map(c => [refCol(c), c])), out = [];
+    for (const c of cells) { const k = refCol(c); if (k < g0) out.push(c); }
+    for (let k = g0; k <= newEnd; k++) { const src = byCol.get(g0 + (k - g0) % 4); if (!src) continue;
+      const c = src.cloneNode(true); c.setAttribute('r', colName(k) + n);
+      if (n === hdr - 1 && (k - g0) % 4 === 0) { while (c.firstChild) c.removeChild(c.firstChild); c.removeAttribute('t'); const v = doc.createElementNS(XNS, 'v'); const dd = new Date(from); dd.setDate(dd.getDate() + (k - g0) / 4); v.textContent = serialOf(dd); c.appendChild(v); }
+      else if (n === hdr - 1 || n > hdr) { while (c.firstChild) c.removeChild(c.firstChild); c.removeAttribute('t'); }
+      out.push(c); }
+    for (const c of cells) { const k = refCol(c); if (k > oldEnd) { c.setAttribute('r', colName(k + shift) + n); out.push(c); } }
+    cells.forEach(c => c.remove()); out.forEach(c => r.appendChild(c)); r.removeAttribute('spans');
+    if (n > hdr) { const a = out.find(c => refCol(c) === 1); if (!xlCellVal(W, a).trim()) out.filter(c => refCol(c) === 2).forEach(c => { while (c.firstChild) c.removeChild(c.firstChild); c.removeAttribute('t'); }); }
+  }
+  // column widths
+  const colsEl = kids(doc, 'cols')[0];
+  if (colsEl) { const per = new Map(), keep = [];
+    for (const c of kids(colsEl, 'col')) { const a = +c.getAttribute('min'), b = +c.getAttribute('max'); if (b - a > 500) { keep.push(c); continue; } for (let k = a; k <= b; k++) per.set(k, c); }
+    const make = (k, src) => { const c = src.cloneNode(true); c.setAttribute('min', k); c.setAttribute('max', k); return c; }, out = [];
+    for (const k of [...per.keys()].filter(k => k < g0).sort((a, b) => a - b)) out.push(make(k, per.get(k)));
+    for (let k = g0; k <= newEnd; k++) { const src = per.get(g0 + (k - g0) % 4); if (src) out.push(make(k, src)); }
+    for (const k of [...per.keys()].filter(k => k > oldEnd).sort((a, b) => a - b)) out.push(make(k + shift, per.get(k)));
+    while (colsEl.firstChild) colsEl.removeChild(colsEl.firstChild); out.forEach(c => colsEl.appendChild(c)); keep.forEach(c => colsEl.appendChild(c)); }
+  // merged date headers
+  const mc = kids(doc, 'mergeCells')[0];
+  if (mc) { kids(mc, 'mergeCell').filter(m => new RegExp(`^[A-Z]+${hdr - 1}:[A-Z]+${hdr - 1}$`).test(m.getAttribute('ref'))).forEach(m => m.remove());
+    for (let k = g0; k <= newEnd; k += 4) { const m = doc.createElementNS(XNS, 'mergeCell'); m.setAttribute('ref', `${colName(k)}${hdr - 1}:${colName(k + 3)}${hdr - 1}`); mc.appendChild(m); }
+    mc.setAttribute('count', kids(mc, 'mergeCell').length); }
+  const shiftRef = ref => ref.replace(/([A-Z]+)(\d+)/g, (x, c, r) => { const k = colNum(c); return colName(k >= oldEnd ? k + shift : k) + r; });
+  kids(doc, 'conditionalFormatting').forEach(cf => cf.setAttribute('sqref', shiftRef(cf.getAttribute('sqref'))));
+  kids(doc, 'autoFilter').forEach(af => af.setAttribute('ref', shiftRef(af.getAttribute('ref'))));
+  kids(doc, 'dimension').forEach(dm => dm.setAttribute('ref', shiftRef(dm.getAttribute('ref'))));
+  kids(doc, 'sheetView').forEach(v => v.removeAttribute('tabSelected'));
+  kids(doc, 'pageSetup').forEach(p => p.removeAttributeNS(RNS, 'id'));
+  ['drawing', 'legacyDrawing', 'tableParts', 'hyperlinks'].forEach(t => kids(doc, t).forEach(e => e.remove()));
+  // register the new sheet in the workbook
+  const name = `${MON[from.getMonth()]} ${from.getDate()}-${MON[to.getMonth()]} ${to.getDate()}, ${to.getFullYear()}`.replace(/[\[\]:*?\/\\]/g, '').slice(0, 31);
+  let k = 1; while (W.zip.file(`xl/worksheets/sheet${k}.xml`) || W.sheets.some(S => S.path === `xl/worksheets/sheet${k}.xml`)) k++;
+  const path = `xl/worksheets/sheet${k}.xml`, rels = [...W.relDoc.getElementsByTagNameNS(PNS, 'Relationship')];
+  let rid = 1; while (rels.some(r => r.getAttribute('Id') === 'rId' + rid)) rid++;
+  const rel = W.relDoc.createElementNS(PNS, 'Relationship'); rel.setAttribute('Id', 'rId' + rid); rel.setAttribute('Type', RNS + '/worksheet'); rel.setAttribute('Target', `worksheets/sheet${k}.xml`); W.relDoc.documentElement.appendChild(rel);
+  const ov = W.ctDoc.createElementNS(CNS, 'Override'); ov.setAttribute('PartName', '/' + path); ov.setAttribute('ContentType', 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'); W.ctDoc.documentElement.appendChild(ov);
+  const sheetsEl = kids(W.wbDoc, 'sheets')[0], sh = W.wbDoc.createElementNS(XNS, 'sheet');
+  sh.setAttribute('name', name); sh.setAttribute('sheetId', Math.max(0, ...kids(W.wbDoc, 'sheet').map(s => +s.getAttribute('sheetId'))) + 1); sh.setAttributeNS(RNS, 'r:id', 'rId' + rid); sheetsEl.appendChild(sh);
+  const S = tlSheet(W, doc); S.name = name; S.path = path; S.isNew = true; W.sheets.push(S); return S;
+}
+function tlFinal(W, S, idx) {          // stretch colour rules / filter / dimension over the rows in use
+  const end = Math.max(S.maxRow, S.hdr + 2), fix = ref => ref.replace(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/, (x, a, r1, b, r2) => +r1 > S.hdr - 1 && +r2 < end ? `${a}${r1}:${b}${end}` : x);
+  kids(S.doc, 'conditionalFormatting').forEach(cf => cf.setAttribute('sqref', cf.getAttribute('sqref').split(' ').map(fix).join(' ')));
+  kids(S.doc, 'dimension').forEach(d => d.setAttribute('ref', d.getAttribute('ref').replace(/(\d+)$/, x => Math.max(+x, end))));
+  const af = kids(S.doc, 'autoFilter')[0];
+  if (af) { af.setAttribute('ref', fix(af.getAttribute('ref')));
+    let dns = kids(W.wbDoc, 'definedNames')[0];
+    if (!dns) { dns = W.wbDoc.createElementNS(XNS, 'definedNames'); kids(W.wbDoc, 'sheets')[0].after(dns); }
+    let dn = kids(dns, 'definedName').find(d => d.getAttribute('name') === '_xlnm._FilterDatabase' && d.getAttribute('localSheetId') === String(idx));
+    if (!dn) { dn = W.wbDoc.createElementNS(XNS, 'definedName'); dn.setAttribute('name', '_xlnm._FilterDatabase'); dn.setAttribute('localSheetId', idx); dn.setAttribute('hidden', '1'); dns.appendChild(dn); }
+    dn.textContent = `'${S.name.replace(/'/g, "''")}'!` + af.getAttribute('ref').split(':').map(p => p.replace(/([A-Z]+)(\d+)/, '$$$1$$$2')).join(':'); }
+}
+/* one period tab: every employee, schedule + first in / last out per day */
+function tlFill(W, S, list) {
+  const keys = [...S.days.keys()], today = ymd(new Date()), shifts = allShifts(list).filter(r => S.days.has(r.date));
+  const ids = [...new Set([...emps.map(e => e.id), ...shifts.map(r => r.id)])];
+  let cells = 0;
+  for (const id of ids) {
+    const n = S.ids.get(id) || tlNewRow(S, id);
+    for (const k of keys) {
+      const col = S.days.get(k), r = shifts.find(x => x.id === id && x.date === k), s = schedFor(id, k);
+      if (s) tlSet(S, tlCell(S, n, col), s.off ? 'Rest Day' : `${s.start}-${s.end}`);
+      if (r) { const g = gapOf(r, s); tlSet(S, tlCell(S, n, col + 1), 'Worked'); if (g === 'NO TIME IN') tlSet(S, tlCell(S, n, col + 3), timeFrac(r.in)); else { tlSet(S, tlCell(S, n, col + 2), timeFrac(r.in)); if (r.out) tlSet(S, tlCell(S, n, col + 3), timeFrac(r.out)); } cells++; }
+      else if (s) tlSet(S, tlCell(S, n, col + 1), s.off ? null : k < today ? 'AB' : null);   // rest day: legend left blank
+    }
+  }
+  return { emps: ids.length, cells };
+}
+function tlDropSheet(W, S) {
+  const sh = kids(W.wbDoc, 'sheet').find(x => x.getAttribute('name') === S.name), rid = sh.getAttributeNS(RNS, 'id'); sh.remove();
+  [...W.relDoc.getElementsByTagNameNS(PNS, 'Relationship')].filter(r => r.getAttribute('Id') === rid).forEach(r => r.remove());
+  [...W.ctDoc.getElementsByTagNameNS(CNS, 'Override')].filter(o => o.getAttribute('PartName') === '/' + S.path).forEach(o => o.remove());
+  W.zip.remove(S.path); W.zip.remove(S.path.replace('worksheets/', 'worksheets/_rels/') + '.rels');
+  kids(W.wbDoc, 'definedName').filter(d => d.getAttribute('name') === '_xlnm._FilterDatabase').forEach(d => d.remove());
+  W.sheets = W.sheets.filter(x => x !== S);
+}
+async function tlSave(W) {
+  const order = kids(W.wbDoc, 'sheet').map(s => s.getAttribute('name'));
+  W.sheets.forEach(S => { tlFinal(W, S, order.indexOf(S.name)); W.zip.file(S.path, xser(S.doc), { createFolders: false }); });
+  kids(W.wbDoc, 'definedNames').forEach(d => { if (!kids(d, 'definedName').length) d.remove(); });
+  const nf = { createFolders: false }; W.zip.file('xl/workbook.xml', xser(W.wbDoc), nf); W.zip.file('xl/_rels/workbook.xml.rels', xser(W.relDoc), nf); W.zip.file('[Content_Types].xml', xser(W.ctDoc), nf);
+  return W.zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+const TL_START = 25;                                  // period = 25th to 24th, as in the template
+let TLP = [];
+function tlPeriods() {
+  const now = new Date(), out = [];
+  for (let k = -6; k <= 1; k++) { const from = new Date(now.getFullYear(), now.getMonth() + k - (now.getDate() >= TL_START ? 0 : 1), TL_START);
+    out.push({ from, to: new Date(from.getFullYear(), from.getMonth() + 1, TL_START - 1) }); }
+  return out;
+}
+function renderTlg() {
+  if ($('#tlg-period').options.length) return;
+  TLP = tlPeriods(); $('#tlg-period').innerHTML = TLP.map((p, i) => `<option value="${i}" ${i === 6 ? 'selected' : ''}>${MON[p.from.getMonth()]} ${p.from.getDate()}, ${p.from.getFullYear()} – ${MON[p.to.getMonth()]} ${p.to.getDate()}, ${p.to.getFullYear()}</option>`).join('');
+}
+async function genTimeLogs() {
+  const st = $('#tlg-status');
+  try {
+    const p = TLP[+$('#tlg-period').value], W = await tlOpen(Uint8Array.from(atob(TL_TPL), c => c.charCodeAt(0)));
+    if (!W.sheets.length) throw new Error('The Manual Time Logs template could not be read.');
+    const base = W.sheets[0]; let S = W.sheets.find(x => x.days.has(ymd(p.from)) && x.days.has(ymd(p.to)));
+    if (!S) { S = tlAddPeriod(W, ymd(p.from)); tlDropSheet(W, base); kids(S.doc, 'sheetView').forEach(v => v.setAttribute('tabSelected', '1')); }
+    for (const [n, r] of S.rows) if (n > S.hdr && !xlCellVal(W, S.cellsOf(r).get(1)).trim()) kids(r, 'c').forEach(c => { if (refCol(c) >= 2) tlSet(S, c, null); });   // template sample row
+    const res = tlFill(W, S, punches), blob = await tlSave(W), name = `Time Logs ${S.name}.xlsx`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    st.innerHTML = statusHtml('green', 'Time logs generated', `${name} · ${res.emps} employees · ${res.cells} day(s) with a time in`);
+  } catch (e) { st.innerHTML = statusHtml('red', 'Not generated', e.message); }
+}
+$('#tlg-go').onclick = genTimeLogs;
+
+/* ---- attendance log */
+function renderLog() {
+  renderTlg();
+  const q = $('#log-q').value, rows = allShifts().filter(r => matches(empById(r.id) || { id: r.id, name: r.id }, q)).sort((a, b) => b.in - a.in).slice(0, 500);
+  $('#log-table').innerHTML = rows.length ? `<table><thead><tr><th>Date</th><th>Employee</th><th>First in</th><th>Last out</th><th>Shift</th><th>Schedule</th><th>Log</th></tr></thead><tbody>${rows.map(r => { const s = schedFor(r.id, r.date), g = gapOf(r, s), bad = g === 'NO TIME IN' || g === 'NO TIME OUT';
+    return `<tr><td>${r.date}</td><td>${esc(r.id)} · ${esc((empById(r.id) || {}).name || '')}</td><td>${g === 'NO TIME IN' ? '<b style="color:#c39bd3">missing</b>' : hm(new Date(r.in))}</td><td>${r.out ? hm(new Date(r.out)) + (r.night ? ' (+1)' : '') : g === 'NO TIME IN' ? hm(new Date(r.in)) + (r.night ? ' (+1)' : '') : g === 'NO TIME OUT' ? '<b style="color:#c39bd3">missing</b>' : '—'}</td><td>${r.night ? 'NIGHT' : 'DAY'}</td><td>${s ? (s.off ? 'OFF' : s.start + '-' + s.end) : ''}</td><td>${bad ? `<b style="color:#c39bd3">INCOMPLETE - ${g}</b>` : g === 'ON DUTY' ? 'on duty' : 'complete'}</td></tr>`; }).join('')}</tbody></table>` : '<p class="hint" style="padding:12px">No scans yet.</p>';
+}
+$('#log-q').oninput = renderLog;
+$('#log-clear').onclick = async () => { if (await modal('Clear all scans?', '<p>Every time in / time out record will be deleted.</p>', [['Cancel', 'ghost', 0], ['Clear', 'red', 1]])) { punches = []; store.set('punches', punches); renderLog(); } };
+
+/* =========================================================== Ask AI (built-in troubleshooting assistant) */
+const KB = [
+  [/camera|webcam|black|video|not (show|work)|permission|allow/i, () => `Camera check:\n• Status now: ${diag.camera}\n• Click the camera / padlock icon in the address bar → Allow camera, then reload.\n• Close other apps using the camera (Zoom, Teams, the Camera app).\n• Use Chrome or Edge.`],
+  [/manual|time ?logs?|xlsx|excel file/i, () => 'Time logs: Admin → 5 Time Logs → pick the period (25th – 24th) → Generate time logs. The file uses the Manual Time Logs format: per employee and day Schedule, Legend (Worked / AB, blank on rest days), Time In, Time Out. Night shifts are filed under the day they started.'],
+  [/model|engine|load|library|internet|offline/i, () => `Face engine: ${diag.models}.\nThe face models download from the internet the first time. Check the connection, then reload the page.`],
+  [/not (recogn|detect)|unknown|can'?t (detect|see)|no face|not found|wrong (person|match)|match/i, () => `Face not recognised:\n• Face the camera straight, good light in front (not behind).\n• Only one person in the frame.\n• Re-register the employee in Admin → 1 Register (it replaces the old face).\n• ${Object.keys(faces).length} face(s) are registered right now.`],
+  [/register|enrol|enroll|red light|failed|mouth|liveness|edit|rename|change id|delete employee|inactive|deactivat|activat/i, () => `Registration tips:\n• Admin → 1 Register → search → click the employee → Start registration.\n• Step 1: hold still until 5 / 5 samples are captured.\n• Step 2: open your mouth wide (15 seconds) - a photo cannot do this.\n• Inactive employee? Admin → 2 Edit / Activate → Activate (password needed). Inactive staff get ACCESS DISABLED at the face scan.\n• Red light "already registered to …" means the same face is saved under another employee - delete that one first (Admin → 2 Delete).`],
+  [/delete|remove/i, () => 'Admin → 2 Delete → search the name or ID → click the employee → Delete. Attendance records are kept; only the facial data is removed.'],
+  [/schedule|excel|import|drop|upload|template/i, () => `Schedule drop box:\n• The sheet needs an Employee ID column plus Date + Start + End (or Shift like 09:00-18:00), or one column per date.\n• OFF / RD / Rest = rest day.\n• Click "Download sample template" to see the format.\n• ${Object.keys(sched).length} employee(s) have schedules now.`],
+  [/night|shift|out|time ?out|cross|midnight|first in|last out/i, () => 'Time rules:\n• Only the first time in and the last time out of each shift are kept.\n• If time in + 8 h crosses midnight, it is a night shift: scans on the next day (within 16 h) become the last time out.\n• Scans within 1 minute are ignored as duplicates.'],
+  [/time ?keeping|generate|cut ?off|payroll|period|report|absent|tard|late/i, () => 'Time keeping:\n• Admin → 4 → pick 10th–24th or 25th–9th → Generate.\n• Tab 1 Schedule & Time Logs (schedule and first in / last out on the same row), tab 2 Summary (absenteeism & tardiness counts and %).\n• Absent = scheduled day with no time in. Tardy = first in later than the schedule start + grace minutes.\n• Empty? Upload schedules first.'],
+  [/google|sheet|sync|cloud|drive|connect|offline|another (device|pc|tablet)/i, () => `Google Sheet sync: ${cloudState()}.\n• Tap the ☁ button (top right) and sign in with the HR Google account.\n• Records are saved in "K-Attendance Data" in that account's Google Drive.\n• No internet? Face scan still works; waiting scans upload when Google is connected again.\n• Sign-in expires after about an hour - tap ☁ again when it turns yellow.`],
+  [/password|log ?in|login|cannot enter|locked/i, () => 'Passwords: system password, then Admin or Employees with the role password. Wrong password? Check Caps Lock.'],
+  [/save|lost|storage|data|backup|reset/i, () => `Saved data: every change is kept on this device and copied to the private Google Sheet "K-Attendance Data" (Google Drive of the account shown on the ☁ button). Other devices signed in with the same Google account get the same employees, faces, schedules and scans. Sync now: ${cloudState()}.`],
+];
+function aiAnswer(q) {
+  if (/diag|check|test|status/i.test(q)) return runDiag();
+  const hit = KB.find(([re]) => re.test(q));
+  return hit ? hit[1]() : 'I can help with: camera, face not recognised, registration, delete, schedule upload, night shift / time out rules, time keeping report, passwords and saved data. Type "run diagnostics" for a full check.';
+}
+function runDiag() {
+  const st = navigator.mediaDevices ? 'available' : 'NOT available';
+  return `Diagnostics:\n• Face library: ${window.faceapi ? 'loaded' : 'NOT loaded'}\n• Face models: ${diag.models}\n• Camera API: ${st} · camera: ${diag.camera}\n• Excel: ${window.ExcelJS && window.XLSX ? 'ready' : 'NOT loaded'}\n• Google Sheet: ${cloudState()}${cloud.email ? ' (' + cloud.email + ')' : ''}\n• Employees: ${emps.length} · faces: ${Object.keys(faces).length} · schedules: ${Object.keys(sched).length} · scans: ${punches.length}\n• Secure page: ${window.isSecureContext ? 'yes' : 'no (camera may be blocked)'}${diag.lastError ? '\n• Last error: ' + diag.lastError : ''}`;
+}
+function say(text, who) { const b = document.createElement('div'); b.className = 'bub ' + who; b.textContent = text; $('#ai-log').appendChild(b); $('#ai-log').scrollTop = 1e9; }
+$('#ai-open').onclick = () => { $('#ai').hidden = !$('#ai').hidden; if (!$('#ai-log').children.length) say('Hi! I am the K-Attendance assistant. Tell me what is wrong, or tap a topic below.', 'bot'); $('#ai-in').focus(); };
+$('#ai-close').onclick = () => $('#ai').hidden = true;
+$('#ai-chips').innerHTML = ['Run diagnostics', 'Google Sheet sync', 'Camera not working', 'Face not recognised', 'Schedule import', 'Night shift rule', 'Time keeping'].map(c => `<button class="chip">${c}</button>`).join('');
+$$('#ai-chips .chip').forEach(c => c.onclick = () => { say(c.textContent, 'me'); setTimeout(() => say(aiAnswer(c.textContent), 'bot'), 250); });
+$('#ai-form').onsubmit = e => { e.preventDefault(); const q = $('#ai-in').value.trim(); if (!q) return; $('#ai-in').value = ''; say(q, 'me'); setTimeout(() => say(aiAnswer(q), 'bot'), 300); };
+</script>
+</body>
+</html>
