@@ -321,7 +321,7 @@ async function importPayroll(file) {
 /* =========================================================== cloud: private Google Sheet in the signed-in Google Drive
    Tabs: Employees, Schedules, Faces, Scans. This device keeps a copy, so face scan works offline; scans made offline
    upload when Google is connected again. Only files created by this app are visible to it (drive.file scope). */
-const CLIENT_ID = '747046879263-64eg8pft9q16doupmm7nikf31a4p0c2b.apps.googleusercontent.com';   // public web client id (not a secret)
+const CLIENT_ID = '267740493515-qsdfail42eet2suvh17crde5ornfgp2l.apps.googleusercontent.com';   // public web client id (not a secret)
 const SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email';
 const SHEET_NAME = 'K-Attendance Data';
 const TABS = { emps: ['Employees', ['EMPLOYEE ID', 'NAME', 'POSITION', 'ACTIVE']], sched: ['Schedules', ['EMPLOYEE ID', 'DATE', 'START', 'END', 'REST DAY']],
